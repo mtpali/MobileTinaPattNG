@@ -1,4 +1,4 @@
-name: Android 8 compatibility and real delay regression
+name: Android 10 migration and regression gate
 on:
   workflow_dispatch:
   push:
@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - edition: mobiletina
-            sha: 350e9d621d3e1b6782fcffcb45388419dea56fe0
+            sha: 0643d1f0a181bc2eddf809886f8461efea461d30
           - edition: alimtp
-            sha: 875d0c28725cc5dc2b22cca69d59a89d5b5eb34c
+            sha: e9a3572e4214d3084bc7e2483188a35147b3c103
     steps:
       - uses: actions/checkout@v7
         with:
