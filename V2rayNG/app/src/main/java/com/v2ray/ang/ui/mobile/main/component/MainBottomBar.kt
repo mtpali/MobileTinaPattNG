@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,13 +119,27 @@ fun MainBottomBar(
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable(onClick = { onAction(MainAction.TestCurrentServer) })
                 )
+                IconButton(
+                    onClick = { onAction(MainAction.SmartConnect) },
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = knobInset)
+                        .size(KNOB_SIZE)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_smart_connect),
+                        contentDescription = stringResource(R.string.action_smart_connect),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
                 CompositionLocalProvider(LocalLayoutDirection provides textLayoutDirection) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .fillMaxWidth()
                             // Room for the button on the right; absolute so it does not flip with the language.
-                            .absolutePadding(left = 20.dp, right = KNOB_SIZE + knobInset + 8.dp),
+                            .absolutePadding(left = KNOB_SIZE + knobInset + 8.dp, right = KNOB_SIZE + knobInset + 8.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         // At most two lines of a fixed line height, shrinking the font if needed, so a longer
