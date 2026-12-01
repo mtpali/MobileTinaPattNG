@@ -1,4 +1,4 @@
-name: Android 8 HEV and Aether native compatibility
+name: Android 10 HEV and Aether native validation
 on:
   workflow_dispatch:
   push:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: a173eb215bc92bfc44a103873c16756b586feb93
+          ref: 7c0e5a1cb28ca213c4dfe5206490aca58da3a770
           persist-credentials: false
           submodules: recursive
       - uses: android-actions/setup-android@v4
@@ -30,7 +30,7 @@ jobs:
         run: |
           sdkmanager --install 'ndk;30.0.16248370'
           echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-      - name: Compile HEV for API 26
+      - name: Compile HEV for API 29
         if: matrix.core == 'hev'
         run: bash compile-hevtun.sh
       - uses: dtolnay/rust-toolchain@master
@@ -38,7 +38,7 @@ jobs:
         with:
           toolchain: stable
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-      - name: Compile Aether for API 26
+      - name: Compile Aether for API 29
         if: matrix.core == 'aether'
         run: bash compile-aether.sh
       - name: Inspect native ELF Android ABI notes
