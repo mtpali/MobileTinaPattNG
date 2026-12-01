@@ -396,6 +396,7 @@ class MainViewModel(
 
             MainAction.Exit,
             MainAction.ToggleService,
+            MainAction.SmartConnect,
             MainAction.TestCurrentServer,
             MainAction.ImportQRcode,
             MainAction.ImportConfigLocal,

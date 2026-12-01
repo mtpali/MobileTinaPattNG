@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.R
@@ -51,8 +52,18 @@ import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.ui.tv.main.TvMainActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val SMART_CONNECT_TEST_TIMEOUT_MS = 60_000L
+private const val SMART_CONNECT_RETRY_DELAY_MS = 800L
 
 open class MainActivity : HelperBaseComponentActivity() {
+    private var smartConnectJob: Job? = null
 
     /** PattNG: whether this screen hands over to the TV screen, see [televisionDestination]. */
     private var forwardingToTv = false
@@ -150,6 +161,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     private fun handleMainAction(action: MainAction) {
         when (action) {
             MainAction.ToggleService -> handleFabAction()
+            MainAction.SmartConnect -> handleSmartConnect()
             MainAction.TestCurrentServer -> handleLayoutTestClick()
             MainAction.ImportQRcode -> importQRcode()
             MainAction.ImportConfigLocal -> importConfigLocal()
@@ -191,6 +203,75 @@ open class MainActivity : HelperBaseComponentActivity() {
             }
         }
         settingsActivityLauncher.launch(intent)
+    }
+
+    private fun handleSmartConnect() {
+        if (mainViewModel.uiState.value.isRunning) {
+            handleFabAction()
+            return
+        }
+        if (smartConnectJob?.isActive == true) {
+            smartConnectJob?.cancel()
+            smartConnectJob = null
+            mainViewModel.onAction(MainAction.CancelTesting)
+            return
+        }
+
+        smartConnectJob = lifecycleScope.launch {
+            try {
+                mainViewModel.awaitInitialProfilePage()
+                val groupId = mainViewModel.uiState.value.selectedGroupId
+                var servers = mainViewModel.serversForGroup(groupId).value
+                if (servers.isEmpty()) {
+                    mainViewModel.onAction(MainAction.RefreshGroups)
+                    delay(250L)
+                    servers = mainViewModel.serversForGroup(groupId).value
+                }
+                if (servers.isEmpty()) {
+                    toast(R.string.title_file_chooser)
+                    return@launch
+                }
+
+                if (servers.size == 1) {
+                    mainViewModel.updateSelectedGuid(servers.first().guid)
+                    requestServiceStart()
+                    return@launch
+                }
+
+                for (attempt in 0..1) {
+                    mainViewModel.onAction(MainAction.TestRealAllServers)
+                    val finished = withTimeoutOrNull(SMART_CONNECT_TEST_TIMEOUT_MS) {
+                        mainViewModel.uiState.first { !it.isTesting }
+                    } != null
+                    if (!finished) {
+                        mainViewModel.onAction(MainAction.CancelTesting)
+                        toast(R.string.toast_failure)
+                        return@launch
+                    }
+
+                    servers = mainViewModel.serversForGroup(groupId).value
+                    val bestGuid = SmartConnectPolicy.bestServer(
+                        servers.map { it.guid to it.testDelayMillis }
+                    )
+                    if (bestGuid != null) {
+                        mainViewModel.updateSelectedGuid(bestGuid)
+                        requestServiceStart()
+                        return@launch
+                    }
+
+                    if (attempt == 0) {
+                        mainViewModel.onAction(MainAction.CancelTesting)
+                        delay(SMART_CONNECT_RETRY_DELAY_MS)
+                    }
+                }
+                toast(R.string.toast_failure)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Smart Connect failed", error)
+                toast(R.string.toast_failure)
+            }
+        }
     }
 
     private fun handleFabAction() {
