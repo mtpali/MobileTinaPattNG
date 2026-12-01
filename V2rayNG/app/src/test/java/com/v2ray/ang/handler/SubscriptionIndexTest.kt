@@ -1,6 +1,8 @@
 package com.v2ray.ang.handler
 
 import android.util.Log
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.util.LogUtil
 import com.tencent.mmkv.MMKV
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
@@ -734,13 +736,21 @@ class SubscriptionIndexTest {
         tested("p1", 100)
         doReturn(false).whenever(affiliations).encode(any<String>(), any<String>())
 
-        mockStatic(Log::class.java).use { log ->
-            MmkvManager.encodeServerTestDelayMillis("p2", 120)
-            MmkvManager.clearAllTestDelayResults(listOf("p1"))
-
-            log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the test result of profile p2")) }
-            log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the cleared test result of profile p1")) }
+        // Explicitly enable error logging; do not inherit another test's cached log level.
+        whenever(settings.decodeString(AppConfig.PREF_LOGLEVEL, "warning")).thenReturn("error")
+        LogUtil.refreshLogLevel()
+        try {
+            mockStatic(Log::class.java).use { log ->
+                MmkvManager.encodeServerTestDelayMillis("p2", 120)
+                MmkvManager.clearAllTestDelayResults(listOf("p1"))
+                log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the test result of profile p2")) }
+                log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the cleared test result of profile p1")) }
+            }
+        } finally {
+            whenever(settings.decodeString(AppConfig.PREF_LOGLEVEL, "warning")).thenReturn("warning")
+            LogUtil.refreshLogLevel()
         }
+        assertFalse(affiliationValues.containsKey("p2"))
         assertEquals(100L, JsonUtil.fromJson(affiliationValues.getValue("p1"), ServerAffiliationInfo::class.java)?.testDelayMillis)
     }
 

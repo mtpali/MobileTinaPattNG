@@ -8,7 +8,6 @@ import go.Seq
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * V2Ray Native Library Manager
@@ -17,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Provides initialization protection and unified API for V2Ray core operations.
  */
 object CoreNativeManager {
-    private val initialized = AtomicBoolean(false)
+    private var initialized = false
 
     /**
      * Initialize V2Ray core environment.
@@ -25,17 +24,18 @@ object CoreNativeManager {
      * Subsequent calls will be ignored silently.
      *
      */
+    @Synchronized
     fun initCoreEnv(context: Context?) {
-        if (initialized.compareAndSet(false, true)) {
+        if (!initialized) {
             try {
                 Seq.setContext(context?.applicationContext)
                 val assetPath = Utils.userAssetPath(context)
                 val deviceId = Utils.getDeviceIdForXUDPBaseKey()
                 Libv2ray.initCoreEnv(assetPath, deviceId)
+                initialized = true
                 LogUtil.i(AppConfig.TAG, "V2Ray core environment initialized successfully")
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to initialize V2Ray core environment", e)
-                initialized.set(false)
                 throw e
             }
         } else {
