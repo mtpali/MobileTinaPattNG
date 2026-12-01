@@ -1,4 +1,4 @@
-name: Build patched native AAR and check Android unit tests
+name: Android 8 compatibility and real delay regression
 on:
   workflow_dispatch:
   push:
@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - edition: mobiletina
-            sha: 0a789e7d47f63888b09c60e364f7c47e47479708
+            sha: a173eb215bc92bfc44a103873c16756b586feb93
           - edition: alimtp
-            sha: 7d9e6bf4ddc93d4193e7b7233395f5efde1e1aeb
+            sha: 89e4f7599a3d2801346715084ea29516987dd21d
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,7 +59,7 @@ jobs:
         working-directory: V2rayNG
         run: |
           chmod +x gradlew
-          ./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest --stacktrace
+          ./gradlew :app:processPlaystoreDebugMainManifest :app:processFdroidDebugMainManifest :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:lintPlaystoreDebug --continue --stacktrace
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -67,5 +67,7 @@ jobs:
           path: |
             build/native-tests/
             V2rayNG/app/build/test-results/
+            V2rayNG/app/build/reports/
+            V2rayNG/app/build/intermediates/merged_manifest/
           if-no-files-found: warn
           retention-days: 7
