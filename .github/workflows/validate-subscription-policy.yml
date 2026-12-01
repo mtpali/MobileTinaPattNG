@@ -1,0 +1,59 @@
+name: Validate migrated subscription policy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-subscription-policy.yml'
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - edition: mobiletina
+            sha: d765bd839f78e4b8671fdcae2744f02b1c90a12d
+          - edition: alimtp
+            sha: 04c9bf9ae927128c8fe5eb55b0d8907259722a81
+    steps:
+      - name: Fetch exact edition commit and exercise pure Kotlin policy
+        env:
+          SHA: ${{ matrix.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git fetch --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" "$SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$SHA"
+          p=V2rayNG/app/src/main/java/com/v2ray/ang
+          git show "$SHA:$p/dto/entities/SubscriptionUsageInfo.kt" > SubscriptionUsageInfo.kt
+          git show "$SHA:$p/handler/SubscriptionDisplayPolicy.kt" > SubscriptionDisplayPolicy.kt
+          cat > PolicySmoke.kt <<'KOTLIN'
+          package com.v2ray.ang.handler
+          import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
+          fun main() {
+              val now = 1_000_000_000_000L
+              val expiry = now / 1000 + 60
+              val quota = SubscriptionUsageInfo(total = 1000, download = 1000, expire = expiry)
+              check(buildSubscriptionInfoUiModel(quota, now).validityLabel == SubscriptionValidityLabel.TRAFFIC_EXHAUSTED)
+              check(buildSubscriptionInfoUiModel(quota, expiry * 1000).validityLabel == SubscriptionValidityLabel.EXPIRED)
+              val active = quota.copy(download = 1)
+              val before = buildSubscriptionInfoUiModel(active, expiry * 1000 - 1)
+              check(before.remainingDays == 1L && before.nextRefreshDelayMillis == 1L)
+              check(buildSubscriptionInfoUiModel(active, expiry * 1000 + 1).expired)
+              for (value in listOf(0L, -1L)) {
+                  val unknown = buildSubscriptionInfoUiModel(SubscriptionUsageInfo(total = value, expire = value), now)
+                  check(unknown.validityLabel == SubscriptionValidityLabel.HIDDEN)
+                  check(!unknown.trafficExhausted && unknown.nextRefreshDelayMillis == null)
+              }
+              val huge = buildSubscriptionInfoUiModel(SubscriptionUsageInfo(expire = Long.MAX_VALUE), now)
+              check(!huge.expired && huge.expireMillis!! > now)
+              println("Subscription policy smoke checks passed")
+          }
+          KOTLIN
+          kotlinc -version
+          kotlinc SubscriptionUsageInfo.kt SubscriptionDisplayPolicy.kt PolicySmoke.kt -include-runtime -d policy.jar
+          java -jar policy.jar
