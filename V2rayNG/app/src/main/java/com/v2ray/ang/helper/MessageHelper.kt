@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.TestServiceMessage
@@ -84,7 +83,7 @@ object MessageHelper {
             requestId?.let { intent.putExtra(EXTRA_REQUEST_ID, it) }
             when (message.key) {
                 AppConfig.MSG_MEASURE_CONFIG_START -> {
-                    ContextCompat.startForegroundService(ctx, intent)
+                    ctx.startService(intent)
                 }
 
                 AppConfig.MSG_MEASURE_CONFIG_CANCEL -> {
