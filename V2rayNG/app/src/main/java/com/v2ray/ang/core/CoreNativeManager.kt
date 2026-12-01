@@ -2,6 +2,7 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.MobileTinaGeoAssetManager
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import go.Seq
@@ -28,6 +29,7 @@ object CoreNativeManager {
     fun initCoreEnv(context: Context?) {
         if (!initialized) {
             try {
+                context?.let { MobileTinaGeoAssetManager.ensureReady(it) }
                 Seq.setContext(context?.applicationContext)
                 val assetPath = Utils.userAssetPath(context)
                 val deviceId = Utils.getDeviceIdForXUDPBaseKey()
