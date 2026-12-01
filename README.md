@@ -52,3 +52,12 @@ The preceding Android build produced and verified the patched ARM AAR but failed
 
 Pinned heads: MobileTina `a173eb215bc92bfc44a103873c16756b586feb93`, AliMTP `89e4f7599a3d2801346715084ea29516987dd21d`.
 [API 26 Android gates](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46618686928); [HEV/Aether native gate](https://github.com/mtpali/MobileTinaPattNG/actions/workflows/validate-api26-native.yml). No APK or device acceptance yet.
+
+
+### API 26 follow-up and subscription UI integration
+
+The API 26 HEV/Aether build gate passed ([run 46618743520](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46618743520)). The previous Android gate verified 12 native VLESS test entries for both ARM ABIs and compiled both distributions of both editions. Each of the four unit-test suites ran 1041 tests with one failure in SubscriptionIndexTest; lint found an unguarded API 29 connection-owner lookup. The WireGuard strategy regression from the earlier run is no longer failing.
+
+This checkpoint guards registration and invocation of the connection-owner API on Android 8/9 (no process UID attribution on those versions), serializes native initialization and marks it initialized only after success, and makes the storage-refusal log test explicitly configure the log level without removing its assertions. The original subscription information card is now integrated in the Compose group pager, including traffic, expiry-first labels, support/panel links sanitized at click source, manual refresh, and lifecycle-bound expiry updates. It uses existing group reloads and does not rewrite saved profiles. Both editions preserve their independent IDs. New source changes have not yet passed the new gate; no device acceptance or APK claim.
+
+MobileTina: `b3fb0c104a3405705c0d8ac6988aee71b93f578f`; AliMTP: `65564e175b90c80fab5450f6a920d6dc45a3037e`. [New validation run](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46666008653).
