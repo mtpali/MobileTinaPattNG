@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - edition: mobiletina
-            sha: a173eb215bc92bfc44a103873c16756b586feb93
+            sha: b3fb0c104a3405705c0d8ac6988aee71b93f578f
           - edition: alimtp
-            sha: 89e4f7599a3d2801346715084ea29516987dd21d
+            sha: 65564e175b90c80fab5450f6a920d6dc45a3037e
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,7 +59,7 @@ jobs:
         working-directory: V2rayNG
         run: |
           chmod +x gradlew
-          ./gradlew :app:processPlaystoreDebugMainManifest :app:processFdroidDebugMainManifest :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:lintPlaystoreDebug --continue --stacktrace
+          ./gradlew :app:processPlaystoreDebugMainManifest :app:processFdroidDebugMainManifest :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:lintPlaystoreDebug :app:lintFdroidDebug --continue --stacktrace
       - uses: actions/upload-artifact@v7
         if: always()
         with:
