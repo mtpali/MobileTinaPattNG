@@ -1,0 +1,53 @@
+name: Android 8 HEV and Aether native compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-api26-native.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        core: [hev, aether]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: a173eb215bc92bfc44a103873c16756b586feb93
+          persist-credentials: false
+          submodules: recursive
+      - uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          cmdline-tools-version: '14742923'
+          packages: 'platform-tools'
+      - name: Install pinned NDK
+        run: |
+          sdkmanager --install 'ndk;30.0.16248370'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - name: Compile HEV for API 26
+        if: matrix.core == 'hev'
+        run: bash compile-hevtun.sh
+      - uses: dtolnay/rust-toolchain@master
+        if: matrix.core == 'aether'
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Compile Aether for API 26
+        if: matrix.core == 'aether'
+        run: bash compile-aether.sh
+      - name: Inspect native ELF Android ABI notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          readelf="$(find "$NDK_HOME/toolchains/llvm/prebuilt" -path '*/bin/llvm-readelf' -print -quit)"
+          test -x "$readelf"
+          dir=libs
+          if [[ "${{ matrix.core }}" == aether ]]; then dir=libs-aether; fi
+          find "$dir" -type f -name '*.so' -print -exec "$readelf" --notes {} \;
+          test -n "$(find "$dir" -type f -name '*.so' -print -quit)"
