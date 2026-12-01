@@ -89,7 +89,13 @@ object CoreOutboundBuilder {
      */
     internal fun applyTargetStrategy(outbound: OutboundBean, profileItem: ProfileItem) {
         val strategy = profileItem.targetStrategy?.trim()?.takeIf { it.isNotEmpty() }
-            ?: defaultTargetStrategy(profileItem)
+            ?: if (profileItem.configType == EConfigType.WIREGUARD) {
+                val addresses = WireguardAddressPolicy.activeAddresses(
+                    profileItem.localAddress,
+                    MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED, AppConfig.DEFAULT_IPV6_ENABLED),
+                )
+                WireguardAddressPolicy.domainStrategy(addresses)
+            } else defaultTargetStrategy(profileItem)
         outbound.targetStrategy = strategy.takeUnless { it.equals(AppConfig.TARGET_STRATEGY_AS_IS, ignoreCase = true) }
     }
 
@@ -480,20 +486,8 @@ object CoreOutboundBuilder {
     private fun toOutboundWireguard(profileItem: ProfileItem): OutboundBean? {
         val outboundBean = createInitOutbound(EConfigType.WIREGUARD)
 
-        val rawAddresses = profileItem.localAddress
-            ?.split(",")
-            ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() }
-            ?.ifEmpty { null }
-            ?: listOf(AppConfig.WIREGUARD_LOCAL_ADDRESS_V4, AppConfig.WIREGUARD_LOCAL_ADDRESS_V6)
-
         val ipv6Enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED, AppConfig.DEFAULT_IPV6_ENABLED)
-        val addresses = if (ipv6Enabled) {
-            rawAddresses
-        } else {
-            val ipv4Addresses = rawAddresses.filter { !it.contains(":") }
-            ipv4Addresses.ifEmpty { listOf(AppConfig.WIREGUARD_LOCAL_ADDRESS_V4) }
-        }
+        val addresses = WireguardAddressPolicy.activeAddresses(profileItem.localAddress, ipv6Enabled)
 
         val (remotes, leftOut) = wireguardRemoteDns(
             profileItem.remoteDNS,
@@ -515,10 +509,45 @@ object CoreOutboundBuilder {
                 peer.publicKey = profileItem.publicKey.orEmpty()
                 peer.preSharedKey = profileItem.preSharedKey?.nullIfBlank()
                 peer.endpoint = Utils.getIpv6Address(profileItem.server) + ":${profileItem.serverPort}"
+                peer.keepAlive = profileItem.keepAlive?.takeIf { it >= 0 }
+                peer.allowedIPs = profileItem.allowedIPs
+                    ?.split(',', '\n')
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.ifEmpty { null }
             }
             wireguard.mtu = profileItem.mtu
+            wireguard.reserved = WireguardReservedPolicy.outboundBytes(profileItem.reserved)
+            if (profileItem.isAmneziaWG) {
+                wireguard.amnezia = OutboundBean.OutSettingsBean.AmneziaWGOptionsBean(
+                    jc = profileItem.awgJc,
+                    jmin = profileItem.awgJmin,
+                    jmax = profileItem.awgJmax,
+                    s1 = profileItem.awgS1,
+                    s2 = profileItem.awgS2,
+                    s3 = profileItem.awgS3,
+                    s4 = profileItem.awgS4,
+                    h1 = profileItem.awgH1?.takeIf { it.isNotBlank() },
+                    h2 = profileItem.awgH2?.takeIf { it.isNotBlank() },
+                    h3 = profileItem.awgH3?.takeIf { it.isNotBlank() },
+                    h4 = profileItem.awgH4?.takeIf { it.isNotBlank() },
+                    i1 = profileItem.awgI1?.takeIf { it.isNotBlank() },
+                    i2 = profileItem.awgI2?.takeIf { it.isNotBlank() },
+                    i3 = profileItem.awgI3?.takeIf { it.isNotBlank() },
+                    i4 = profileItem.awgI4?.takeIf { it.isNotBlank() },
+                    i5 = profileItem.awgI5?.takeIf { it.isNotBlank() },
+                    headerProtectionKey = profileItem.awgHeaderProtectionKey?.takeIf { it.isNotBlank() },
+                    contentPaddingAddition = profileItem.awgContentPaddingAddition?.takeIf { it.isNotBlank() },
+                    rekeyAfterTime = profileItem.awgRekeyAfterTime?.takeIf { it.isNotBlank() },
+                    rekeyTimeout = profileItem.awgRekeyTimeout?.takeIf { it.isNotBlank() },
+                    rejectAfterTime = profileItem.awgRejectAfterTime?.takeIf { it.isNotBlank() },
+                    keepaliveTimeout = profileItem.awgKeepaliveTimeout?.takeIf { it.isNotBlank() },
+                    maxHandshakeAttempts = profileItem.awgMaxHandshakeAttempts?.takeIf { it.isNotBlank() },
+                    randomizePacketTrailers = profileItem.awgRandomizePacketTrailers,
+                    disableCookieReplies = profileItem.awgDisableCookieReplies,
+                )
+            }
             wireguard.remoteDNS = remotes
-            wireguard.reserved = profileItem.reserved?.takeIf { it.isNotBlank() }?.split(",")?.filter { it.isNotBlank() }?.map { it.trim().toInt() }
         }
 
         if (!profileItem.finalMask.isNullOrBlank()) {
