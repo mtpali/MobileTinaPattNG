@@ -48,6 +48,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -171,7 +172,8 @@ fun AppListItem(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val pixels = (40 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    val density = LocalDensity.current
+    val pixels = (40 * density.density).toInt().coerceAtLeast(1)
     val iconFactory = remember(context.applicationContext, pixels) { AppIconFetcher.Factory(context.applicationContext, pixels) }
     Row(
         modifier = modifier
