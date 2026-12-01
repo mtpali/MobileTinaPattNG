@@ -63,6 +63,7 @@ object UpdateCheckerManager {
 
         return@withContext if (compareVersions(latestVersion, BuildConfig.VERSION_NAME) > 0) {
             val downloadUrl = getDownloadUrl(latestRelease, Build.SUPPORTED_ABIS[0])
+                ?: return@withContext CheckUpdateResult(hasUpdate = false)
             CheckUpdateResult(
                 hasUpdate = true,
                 latestVersion = latestVersion,
@@ -90,11 +91,11 @@ object UpdateCheckerManager {
         return 0
     }
 
-    private fun getDownloadUrl(release: GitHubRelease, abi: String): String {
+    private fun getDownloadUrl(release: GitHubRelease, abi: String): String? {
         val fDroid = "fdroid"
 
         val assetsByAbi = release.assets.filter {
-            (it.name.contains(abi, true))
+            it.name.startsWith("MobileTina_", ignoreCase = true) && it.name.endsWith("_$abi.apk", ignoreCase = true)
         }
 
         val asset = if (BuildConfig.APPLICATION_ID.contains(fDroid, ignoreCase = true)) {
@@ -104,6 +105,5 @@ object UpdateCheckerManager {
         }
 
         return asset?.browserDownloadUrl
-            ?: throw IllegalStateException("No compatible APK found")
     }
 }
