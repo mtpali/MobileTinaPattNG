@@ -20,8 +20,9 @@ object MobileTinaSessionLimiter {
         val triggerAt = SessionLimitPolicy.triggerAt(SystemClock.elapsedRealtime())
 
         alarm.cancel(pendingIntent)
+        val canScheduleExact = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarm.canScheduleExactAlarms()
         try {
-            if (SessionLimitPolicy.useExactAlarm(Build.VERSION.SDK_INT, alarm.canScheduleExactAlarms())) {
+            if (SessionLimitPolicy.useExactAlarm(Build.VERSION.SDK_INT, canScheduleExact)) {
                 alarm.setExactAndAllowWhileIdle(
                     AlarmManager.ELAPSED_REALTIME_WAKEUP,
                     triggerAt,
