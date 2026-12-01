@@ -124,7 +124,7 @@ fi
     GOWORK=off gomobile bind \
         -v \
         -target=android/arm,android/arm64 \
-        -androidapi 26 \
+        -androidapi 29 \
         -trimpath \
         "-ldflags=-s -w -buildid= -checklinkname=0" \
         -o "$output_aar" \

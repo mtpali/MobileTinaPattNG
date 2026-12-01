@@ -535,8 +535,7 @@ class MainViewModel(
 
     private fun buildServerRows(groupId: String, servers: List<ServersCache>): List<ServerRowUiModel> {
         val subscriptions = servers.asSequence()
-            .map { it.profile.subscriptionId }
-            .filter { it.isNotEmpty() }
+            .map { it.profile.subscriptionId.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID } }
             .distinct()
             .associateWith { decodeSubscription(it) }
         return servers.map { server ->
@@ -544,8 +543,8 @@ class MainViewModel(
                 server = server,
                 subscriptionRemarks = if (groupId.isEmpty()) subscriptions[server.profile.subscriptionId]?.remarks.orEmpty() else "",
                 actionAllowed = !ProfileActionPolicy.restricted(server.profile.remarks) && (
-                    server.profile.subscriptionId.isBlank() || server.profile.subscriptionId == AppConfig.DEFAULT_SUBSCRIPTION_ID ||
-                        subscriptions[server.profile.subscriptionId]?.let(ProfileActionPolicy::allows) == true
+                    subscriptions[server.profile.subscriptionId.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID }]?.let(ProfileActionPolicy::allows)
+                        ?: (server.profile.subscriptionId.isBlank() || server.profile.subscriptionId == AppConfig.DEFAULT_SUBSCRIPTION_ID)
                     ),
                 aetherProtocolLabel = aetherProtocolLabel,
             )

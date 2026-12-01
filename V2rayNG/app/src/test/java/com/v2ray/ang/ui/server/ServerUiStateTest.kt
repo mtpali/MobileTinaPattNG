@@ -22,6 +22,73 @@ import org.junit.jupiter.api.Test
 import com.v2ray.ang.ui.mobile.server.ServerUiState
 
 class ServerUiStateTest {
+    @Test
+    fun awgEditorAndSavedStateRoundTripAllFields() {
+        val profile = ProfileItem.create(EConfigType.WIREGUARD).apply {
+            allowedIPs = "value-0"
+            keepAlive = 2
+            isAmneziaWG = true
+            awgJc = 4
+            awgJmin = 5
+            awgJmax = 6
+            awgS1 = 7
+            awgS2 = 8
+            awgS3 = 9
+            awgS4 = 10
+            awgH1 = "value-10"
+            awgH2 = "value-11"
+            awgH3 = "value-12"
+            awgH4 = "value-13"
+            awgI1 = "value-14"
+            awgI2 = "value-15"
+            awgI3 = "value-16"
+            awgI4 = "value-17"
+            awgI5 = "value-18"
+            awgHeaderProtectionKey = "value-19"
+            awgContentPaddingAddition = "value-20"
+            awgRekeyAfterTime = "value-21"
+            awgRekeyTimeout = "value-22"
+            awgRejectAfterTime = "value-23"
+            awgKeepaliveTimeout = "value-24"
+            awgMaxHandshakeAttempts = "value-25"
+            awgRandomizePacketTrailers = true
+            awgDisableCookieReplies = true
+            reserved = null
+        }
+        val state = ServerUiState.from(profile)
+        val built = state.toProfileItem(ProfileItem.create(EConfigType.WIREGUARD), keepCommand = true)
+        assertEquals(profile.allowedIPs, built.allowedIPs, "allowedIPs")
+        assertEquals(profile.keepAlive, built.keepAlive, "keepAlive")
+        assertEquals(profile.isAmneziaWG, built.isAmneziaWG, "isAmneziaWG")
+        assertEquals(profile.awgJc, built.awgJc, "awgJc")
+        assertEquals(profile.awgJmin, built.awgJmin, "awgJmin")
+        assertEquals(profile.awgJmax, built.awgJmax, "awgJmax")
+        assertEquals(profile.awgS1, built.awgS1, "awgS1")
+        assertEquals(profile.awgS2, built.awgS2, "awgS2")
+        assertEquals(profile.awgS3, built.awgS3, "awgS3")
+        assertEquals(profile.awgS4, built.awgS4, "awgS4")
+        assertEquals(profile.awgH1, built.awgH1, "awgH1")
+        assertEquals(profile.awgH2, built.awgH2, "awgH2")
+        assertEquals(profile.awgH3, built.awgH3, "awgH3")
+        assertEquals(profile.awgH4, built.awgH4, "awgH4")
+        assertEquals(profile.awgI1, built.awgI1, "awgI1")
+        assertEquals(profile.awgI2, built.awgI2, "awgI2")
+        assertEquals(profile.awgI3, built.awgI3, "awgI3")
+        assertEquals(profile.awgI4, built.awgI4, "awgI4")
+        assertEquals(profile.awgI5, built.awgI5, "awgI5")
+        assertEquals(profile.awgHeaderProtectionKey, built.awgHeaderProtectionKey, "awgHeaderProtectionKey")
+        assertEquals(profile.awgContentPaddingAddition, built.awgContentPaddingAddition, "awgContentPaddingAddition")
+        assertEquals(profile.awgRekeyAfterTime, built.awgRekeyAfterTime, "awgRekeyAfterTime")
+        assertEquals(profile.awgRekeyTimeout, built.awgRekeyTimeout, "awgRekeyTimeout")
+        assertEquals(profile.awgRejectAfterTime, built.awgRejectAfterTime, "awgRejectAfterTime")
+        assertEquals(profile.awgKeepaliveTimeout, built.awgKeepaliveTimeout, "awgKeepaliveTimeout")
+        assertEquals(profile.awgMaxHandshakeAttempts, built.awgMaxHandshakeAttempts, "awgMaxHandshakeAttempts")
+        assertEquals(profile.awgRandomizePacketTrailers, built.awgRandomizePacketTrailers, "awgRandomizePacketTrailers")
+        assertEquals(profile.awgDisableCookieReplies, built.awgDisableCookieReplies, "awgDisableCookieReplies")
+        assertNull(built.reserved)
+        assertFalse(ServerUiState.from(ProfileItem.create(EConfigType.WIREGUARD)).isAmneziaWG)
+    }
+
 
     @Test
     fun aetherOptionsAreNormalizedToValuesTheDropdownsKnow() {

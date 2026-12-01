@@ -19,8 +19,8 @@ internal object ProfileActionPolicy {
         !item.actionRestricted && !restricted(item.url) && !restricted(item.remarks)
 
     fun allowsSubscription(id: String): Boolean = when {
-        id.isBlank() || id == AppConfig.DEFAULT_SUBSCRIPTION_ID -> true
-        else -> MmkvManager.decodeSubscription(id)?.let(::allows) == true
+        else -> MmkvManager.decodeSubscription(id.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID })?.let(::allows)
+            ?: (id.isBlank() || id == AppConfig.DEFAULT_SUBSCRIPTION_ID)
     }
 
     fun allowsProfile(guid: String): Boolean {

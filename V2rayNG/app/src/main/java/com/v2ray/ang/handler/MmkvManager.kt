@@ -451,6 +451,12 @@ object MmkvManager {
      * nothing removed, when the storage refused the list without it, which is logged.
      */
     // User-facing removal is separate from internal subscription replacement and full reset.
+    fun encodeUserServerConfig(guid: String, config: ProfileItem, raw: String? = null): String? = withProfileIndexLock {
+        if (guid.isNotBlank() && decodeServerConfig(guid) != null && !ProfileActionPolicy.allowsProfile(guid)) return@withProfileIndexLock null
+        if (!ProfileActionPolicy.allowsSubscription(config.subscriptionId)) return@withProfileIndexLock null
+        if (raw == null) encodeServerConfig(guid, config) else encodeServerConfigWithRaw(guid, config, raw)
+    }
+
     fun tryRemoveUserServer(guid: String): Boolean = withProfileIndexLock {
         ProfileActionPolicy.allowsProfile(guid) && tryRemoveServer(guid)
     }

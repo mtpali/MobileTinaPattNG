@@ -116,7 +116,7 @@ class ProfileEditorRepository : ProfileEditorSource {
             edit(config)
             if (!ProfileActionPolicy.allowsSubscription(config.subscriptionId)) return@withContext null
             storedAs(guid) {
-                if (raw == null) MmkvManager.encodeServerConfig(guid, config) else MmkvManager.encodeServerConfigWithRaw(guid, config, raw)
+                MmkvManager.encodeUserServerConfig(guid, config, raw)
             }
         }
 
@@ -124,7 +124,7 @@ class ProfileEditorRepository : ProfileEditorSource {
         withContext(Dispatchers.IO) {
             if (guid.isNotBlank() && MmkvManager.decodeServerConfig(guid) != null && !ProfileActionPolicy.allowsProfile(guid)) return@withContext null
             if (!ProfileActionPolicy.allowsSubscription(profile.subscriptionId)) return@withContext null
-            storedAs(guid) { MmkvManager.encodeServerConfig(guid, profile) }
+            storedAs(guid) { MmkvManager.encodeUserServerConfig(guid, profile) }
         }
 
     override suspend fun parseCustomConfig(guid: String, content: String): Result<ProfileItem> =
@@ -148,7 +148,7 @@ class ProfileEditorRepository : ProfileEditorSource {
         }
 
     /** The guid [write] stores the profile [guid] names as, or null, logged, when the storage refuses the write. */
-    private inline fun storedAs(guid: String, write: () -> String): String? =
+    private inline fun storedAs(guid: String, write: () -> String?): String? =
         try {
             write()
         } catch (e: ProfileStorageException) {
