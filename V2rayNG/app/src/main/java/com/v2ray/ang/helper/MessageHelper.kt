@@ -118,7 +118,7 @@ object MessageHelper {
             intent.putExtra("content", message)
             when (message.key) {
                 AppConfig.MSG_SUB_UPDATE_START -> {
-                    ContextCompat.startForegroundService(ctx, intent)
+                    ctx.startService(intent)
                 }
 
                 AppConfig.MSG_SUB_UPDATE_CANCEL -> {
