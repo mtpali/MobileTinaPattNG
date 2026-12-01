@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - edition: mobiletina
-            sha: 7c0e5a1cb28ca213c4dfe5206490aca58da3a770
+            sha: b228a3012e05c47c60b142422de995f415b82039
           - edition: alimtp
-            sha: 16be621b65171f7fc02d99997304d129a40f44c5
+            sha: 3a0d67a3159f17e9c3997b6346495f59d368639b
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,8 +60,18 @@ jobs:
       - name: Compile and run both Android unit test suites
         working-directory: V2rayNG
         run: |
+          set +e
           chmod +x gradlew
           ./gradlew :app:processPlaystoreDebugMainManifest :app:processFdroidDebugMainManifest :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest :app:lintPlaystoreDebug :app:lintFdroidDebug --continue --stacktrace
+          gradle_status=$?
+          for report in app/build/intermediates/lint_intermediate_text_report/*/lintReport*/lint-results-*.txt; do
+            if [[ -f "$report" ]]; then
+              echo "::group::$(basename "$report")"
+              cat "$report"
+              echo "::endgroup::"
+            fi
+          done
+          exit "$gradle_status"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
