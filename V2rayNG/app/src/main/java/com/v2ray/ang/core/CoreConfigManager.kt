@@ -2,6 +2,7 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.text.TextUtils
+import java.io.File
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.v2ray.ang.AppConfig
@@ -29,6 +30,13 @@ import com.v2ray.ang.util.Utils
 object CoreConfigManager {
     private var initConfigCache: String? = null
     private var initConfigCacheWithTun: String? = null
+
+    private fun compactGeoIpAvailable(context: Context): Boolean {
+        val path = Utils.userAssetPath(context)
+        if (path.isBlank()) return false
+        val file = File(path, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
+        return file.isFile && file.length() >= 64L * 1024L
+    }
 
     //region get config function
 
@@ -148,6 +156,7 @@ object CoreConfigManager {
 
         val json = JsonUtil.parseString(raw)?.takeIf { it.isJsonObject }?.asJsonObject ?: return result
 
+        GeoIpRuleResolver.normalizeCustomRouting(json, compactGeoIpAvailable(context))
         val dependency = AetherDependency.ofCustom(json)
         aetherFailure(context, configContext.guid, dependency)?.let { return it }
         if (dependency is AetherDependency.Single) {
@@ -1665,17 +1674,9 @@ object CoreConfigManager {
 
         val rule = JsonUtil.fromJson(JsonUtil.toJson(item), V2rayConfig.RoutingBean.RulesBean::class.java) ?: return
 
-        // Replace specific geoip rules with ext versions
+        // Use the optional compact database only when it is actually present.
         rule.ip?.let { ipList ->
-            val updatedIpList = ArrayList<String>()
-            ipList.forEach { ip ->
-                when (ip) {
-                    AppConfig.GEOIP_CN -> updatedIpList.add("ext:${AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT}:cn")
-                    AppConfig.GEOIP_PRIVATE -> updatedIpList.add("ext:${AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT}:private")
-                    else -> updatedIpList.add(ip)
-                }
-            }
-            rule.ip = updatedIpList
+            rule.ip = ArrayList(GeoIpRuleResolver.resolve(ipList, compactGeoIpAvailable(context)))
         }
 
         if (SettingsManager.canUseProcessRouting()) {

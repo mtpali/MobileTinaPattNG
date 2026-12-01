@@ -402,7 +402,7 @@ object SettingsManager {
         val extFolder = Utils.userAssetPath(context)
 
         try {
-            val geo = arrayOf(AppConfig.GEOSITE_DAT, AppConfig.GEOIP_DAT, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
+            MobileTinaGeoAssetManager.ensureReady(context, assets)
             // The bundled Psiphon list is the newest the build could fetch. It goes over the copy only when it
             // was published after the copy was made, never over a file the user picked, and the copy takes the
             // list's publication time so that the next build is compared with the list, not with the copy.
@@ -412,10 +412,10 @@ object SettingsManager {
             // "file" is the address the Asset files screen saves for a file the user picked.
             val keptByUser = MmkvManager.decodeAssetUrls().any { it.assetUrl.remarks == AppConfig.PSIPHON_SERVERS_DAT && it.assetUrl.url == "file" }
             assets.list("")
-                ?.filter { geo.contains(it) || it == AppConfig.PSIPHON_SERVERS_DAT }
+                ?.filter { it == AppConfig.PSIPHON_SERVERS_DAT }
                 ?.filter { name ->
                     val copy = File(extFolder, name)
-                    if (name == AppConfig.PSIPHON_SERVERS_DAT) PsiphonServerList.bundledListGoesOver(copy, publishedAt, keptByUser) else !copy.exists()
+                    PsiphonServerList.bundledListGoesOver(copy, publishedAt, keptByUser)
                 }
                 ?.forEach {
                     val target = File(extFolder, it)
