@@ -89,13 +89,7 @@ object CoreOutboundBuilder {
      */
     internal fun applyTargetStrategy(outbound: OutboundBean, profileItem: ProfileItem) {
         val strategy = profileItem.targetStrategy?.trim()?.takeIf { it.isNotEmpty() }
-            ?: if (profileItem.configType == EConfigType.WIREGUARD) {
-                val addresses = WireguardAddressPolicy.activeAddresses(
-                    profileItem.localAddress,
-                    MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED, AppConfig.DEFAULT_IPV6_ENABLED),
-                )
-                WireguardAddressPolicy.domainStrategy(addresses)
-            } else defaultTargetStrategy(profileItem)
+            ?: defaultTargetStrategy(profileItem)
         outbound.targetStrategy = strategy.takeUnless { it.equals(AppConfig.TARGET_STRATEGY_AS_IS, ignoreCase = true) }
     }
 

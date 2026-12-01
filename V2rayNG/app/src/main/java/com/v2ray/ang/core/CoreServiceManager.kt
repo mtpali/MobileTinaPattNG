@@ -716,7 +716,7 @@ object CoreServiceManager {
                 }
             }
         }.invokeOnCompletion { cause ->
-            if (cause is CancellationException) {
+            if (cause != null) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
             }
         }
