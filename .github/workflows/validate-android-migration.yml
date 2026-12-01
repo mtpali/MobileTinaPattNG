@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - edition: mobiletina
-            sha: b3fb0c104a3405705c0d8ac6988aee71b93f578f
+            sha: c106e32807709808c5a2b95ed9d3313bd38f4697
           - edition: alimtp
-            sha: 65564e175b90c80fab5450f6a920d6dc45a3037e
+            sha: 6c5f9b7d3f6b38952d9853f50df527c651a26dea
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,6 +54,8 @@ jobs:
           gomobile init
           bash scripts/build-amnezia-libv2ray.sh V2rayNG/app/libs/libv2ray.aar
           python3 scripts/verify-vless-compat.py verify V2rayNG/app/libs/libv2ray.aar
+      - name: Fetch and verify pinned GeoData assets
+        run: bash scripts/prepare-geo-assets.sh
       - uses: gradle/actions/setup-gradle@v6
       - name: Compile and run both Android unit test suites
         working-directory: V2rayNG
