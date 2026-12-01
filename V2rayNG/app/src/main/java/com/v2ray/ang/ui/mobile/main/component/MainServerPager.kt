@@ -81,6 +81,7 @@ internal data class ServerRowUiModel(
     val typeDescription: String,
     val testDelayMillis: Long,
     val subscriptionBadge: String,
+    val actionAllowed: Boolean = true,
 )
 
 internal data class ServerGroupUiState(
@@ -107,6 +108,7 @@ internal fun buildServerRowUiModel(
     server: ServersCache,
     subscriptionRemarks: String,
     aetherProtocolLabel: (AetherProtocol) -> String = AetherProtocol::name,
+    actionAllowed: Boolean = true,
 ): ServerRowUiModel {
     val profile = server.profile
     return ServerRowUiModel(
@@ -118,6 +120,7 @@ internal fun buildServerRowUiModel(
         typeDescription = serverProtocolDescription(profile, aetherProtocolLabel),
         testDelayMillis = server.testDelayMillis,
         subscriptionBadge = subscriptionRemarks.firstOrNull()?.toString().orEmpty(),
+        actionAllowed = actionAllowed,
     )
 }
 
@@ -450,7 +453,7 @@ private fun ServerListItem(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(row.remarks, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (doubleColumnDisplay) {
+                if (row.actionAllowed) {
                     IconButton(onClick = { actions.more(row.guid, row.profile) }, Modifier.size(36.dp)) {
                         Icon(
                             painterResource(R.drawable.ic_more_vert_24dp),
@@ -458,28 +461,7 @@ private fun ServerListItem(
                             Modifier.size(24.dp)
                         )
                     }
-                } else {
-                    IconButton(onClick = { actions.share(row.guid, row.profile) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_share_24dp),
-                            stringResource(R.string.title_configuration_share),
-                            Modifier.size(24.dp)
-                        )
-                    }
-                    IconButton(onClick = { actions.edit(row.guid, row.profile) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_edit_24dp),
-                            stringResource(R.string.acc_edit),
-                            Modifier.size(24.dp)
-                        )
-                    }
-                    IconButton(onClick = { actions.remove(row.guid, row.remarks) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_delete_24dp),
-                            stringResource(R.string.acc_delete),
-                            Modifier.size(24.dp)
-                        )
-                    }
+
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))

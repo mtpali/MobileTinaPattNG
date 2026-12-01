@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
@@ -533,21 +534,19 @@ class MainViewModel(
     }
 
     private fun buildServerRows(groupId: String, servers: List<ServersCache>): List<ServerRowUiModel> {
-        val subscriptionRemarks = if (groupId.isEmpty()) {
-            servers.asSequence()
-                .map { it.profile.subscriptionId }
-                .filter { it.isNotEmpty() }
-                .distinct()
-                .associateWith { subscriptionId ->
-                    decodeSubscription(subscriptionId)?.remarks.orEmpty()
-                }
-        } else {
-            emptyMap()
-        }
+        val subscriptions = servers.asSequence()
+            .map { it.profile.subscriptionId }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .associateWith { decodeSubscription(it) }
         return servers.map { server ->
             buildServerRowUiModel(
                 server = server,
-                subscriptionRemarks = subscriptionRemarks[server.profile.subscriptionId].orEmpty(),
+                subscriptionRemarks = if (groupId.isEmpty()) subscriptions[server.profile.subscriptionId]?.remarks.orEmpty() else "",
+                actionAllowed = !ProfileActionPolicy.restricted(server.profile.remarks) && (
+                    server.profile.subscriptionId.isBlank() || server.profile.subscriptionId == AppConfig.DEFAULT_SUBSCRIPTION_ID ||
+                        subscriptions[server.profile.subscriptionId]?.let(ProfileActionPolicy::allows) == true
+                    ),
                 aetherProtocolLabel = aetherProtocolLabel,
             )
         }

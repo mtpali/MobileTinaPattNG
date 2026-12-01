@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
@@ -216,7 +217,7 @@ fun SubSettingScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (subCache.subscription.url.isNotEmpty()) {
+                                    if (ProfileActionPolicy.allows(subCache.subscription) && subCache.subscription.url.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = subCache.subscription.url,
@@ -243,7 +244,7 @@ fun SubSettingScreen(
                                                     contentDescription = stringResource(R.string.title_sub_update)
                                                 )
                                             }
-                                            IconButton(onClick = {
+                                            if (ProfileActionPolicy.allows(subCache.subscription)) IconButton(onClick = {
                                                 shareTarget = Pair(subCache.guid, subCache.subscription.url)
                                             }) {
                                                 Icon(
@@ -252,6 +253,7 @@ fun SubSettingScreen(
                                                 )
                                             }
                                         }
+                                        if (ProfileActionPolicy.allows(subCache.subscription)) {
                                         IconButton(onClick = { onEditSub(subCache.guid) }) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_edit_24dp),
@@ -266,6 +268,7 @@ fun SubSettingScreen(
                                                 painter = painterResource(R.drawable.ic_delete_24dp),
                                                 contentDescription = stringResource(R.string.acc_delete)
                                             )
+                                        }
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -324,15 +327,15 @@ fun SubSettingScreen(
     }
 
     if (shareTarget != null) {
-        val (_, url) = shareTarget!!
+        val (subId, _) = shareTarget!!
         SelectListDialog(
             options = SubscriptionShareAction.entries,
             optionText = { stringResource(it.labelRes) },
             onSelected = { action ->
                 shareTarget = null
                 when (action) {
-                    SubscriptionShareAction.QRCode -> onShareQRCode(url)
-                    SubscriptionShareAction.Clipboard -> onShareClipboard(url)
+                    SubscriptionShareAction.QRCode -> onShareQRCode(subId)
+                    SubscriptionShareAction.Clipboard -> onShareClipboard(subId)
                 }
             },
             onDismiss = { shareTarget = null }

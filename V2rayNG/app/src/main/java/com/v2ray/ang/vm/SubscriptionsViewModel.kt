@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.util.QRCodeDecoder
@@ -94,7 +95,7 @@ class SubscriptionsViewModel(
      * the screen closes right after. PattNG: a delete the storage refused is told, see [refused].
      */
     fun remove(subId: String): Boolean {
-        if (!subscriptions.removeAll { it.guid == subId }) return false
+        if (!subscriptions.removeAll { it.guid == subId && ProfileActionPolicy.allows(it.subscription) }) return false
         changes++
         _subsFlow.value = subscriptions.toList()
         store(changesGroups = true) { source.deleteSubscription(subId) }
@@ -116,18 +117,26 @@ class SubscriptionsViewModel(
         store(changesGroups = false) { source.setSubscriptionEnabled(subId, enabled) }
     }
 
-    internal fun shareQRCode(url: String) {
+    private suspend fun allowedShareUrl(subId: String): String? =
+        source.loadSubscriptions().firstOrNull { it.guid == subId }?.subscription
+            ?.takeIf(ProfileActionPolicy::allows)?.url?.takeIf { it.isNotBlank() }
+
+    internal fun shareQRCode(subId: String) {
         dismissQRCode()
         qrCodeJob = viewModelScope.launch {
+            val url = allowedShareUrl(subId) ?: return@launch
             val bitmap = withContext(Dispatchers.Default) { QRCodeDecoder.createQRCode(url) }
             if (bitmap == null) toastError(R.string.toast_failure)
             _qrCode.value = bitmap
         }
     }
 
-    fun shareClipboard(url: String) {
-        Utils.setClipboard(app, url)
-        toastSuccess(R.string.toast_success)
+    fun shareClipboard(subId: String) {
+        viewModelScope.launch {
+            val url = allowedShareUrl(subId) ?: return@launch
+            Utils.setClipboard(app, url)
+            toastSuccess(R.string.toast_success)
+        }
     }
 
     internal fun dismissQRCode() {
