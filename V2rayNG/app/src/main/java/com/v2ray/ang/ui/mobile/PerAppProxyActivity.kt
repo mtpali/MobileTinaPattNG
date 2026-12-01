@@ -258,6 +258,7 @@ fun PerAppProxyScreen(
                         appName = app.appName,
                         packageName = app.packageName,
                         icon = null,
+                        iconVersion = app.iconVersion,
                         checked = checked,
                         onCheckedChange = { onToggleApp(app.packageName) }
                     )
