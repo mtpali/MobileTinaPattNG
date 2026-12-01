@@ -1,0 +1,44 @@
+name: Validate PattNG native migration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-native-migration.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: mobiletina
+            sha: 249dd9f867442d40aab9fcb805529ca38ad6cc86
+          - edition: alimtp
+            sha: 949783d63e888daec6cbf8ae8910481ede8ef68b
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - name: Fetch pinned wrapper only
+        run: |
+          git submodule update --init AndroidLibXrayLite
+          test "$(git -C AndroidLibXrayLite rev-parse HEAD)" = 99a179ae5bc2f98dc3a5f2d03ff185e0bb0eb58a
+      - name: Native patch and regression tests (no APK)
+        run: bash scripts/build-amnezia-libv2ray.sh --test-only
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-source-tests-${{ matrix.edition }}
+          path: build/native-tests/*.jsonl
+          if-no-files-found: warn
+          retention-days: 7
