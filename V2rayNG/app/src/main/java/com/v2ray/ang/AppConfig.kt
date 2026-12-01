@@ -20,7 +20,9 @@ object AppConfig {
     const val DEFAULT_SUBSCRIPTION_ID = "__default_subscription__"
 
     /** Preferences mapped to MMKV storage. */
+    const val PREF_BYPASS_IR_DOMAINS = "pref_bypass_ir_domains"
     const val PREF_SNIFFING_ENABLED = "pref_sniffing_enabled"
+    const val DEFAULT_SNIFFING_ENABLED = false
     const val PREF_ROUTE_ONLY_ENABLED = "pref_route_only_enabled"
     const val PREF_PER_APP_PROXY = "pref_per_app_proxy"
     const val PREF_PER_APP_PROXY_SET = "pref_per_app_proxy_set"

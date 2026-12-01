@@ -38,6 +38,15 @@ object CoreConfigManager {
         return file.isFile && file.length() >= 64L * 1024L
     }
 
+    private fun applyIranBypass(result: ConfigResult): ConfigResult =
+        IranDomainBypass.applyToRuntimeConfig(
+            result,
+            enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_IR_DOMAINS, true),
+            allowDestinationOverride = MmkvManager.decodeSettingsBool(
+                AppConfig.PREF_SNIFFING_ENABLED, AppConfig.DEFAULT_SNIFFING_ENABLED
+            ),
+        )
+
     //region get config function
 
     /**
@@ -52,7 +61,7 @@ object CoreConfigManager {
                     errorMessage = "Failed to build config context"
                 )
             if (configContext.isCustom) {
-                return buildV2rayCustomConfig(configContext, routeAether = true)
+                return applyIranBypass(buildV2rayCustomConfig(configContext, routeAether = true))
             }
             val unresolved = configContext.resolvedOutbounds.firstNotNullOfOrNull { it.unresolvedHop } ?: configContext.unresolvedTarget
             unresolvedNameFailure(context, guid, unresolved)?.let { return it }
@@ -76,7 +85,7 @@ object CoreConfigManager {
                 // The key of the exit-node carries the content of that profile, so that a test tells it from a changed one.
                 withNodeContent(routed, node)
             }
-            return toConfigResult(context, configContext, v2rayConfig, core)
+            return applyIranBypass(toConfigResult(context, configContext, v2rayConfig, core))
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to get V2ray config", e)
             return ConfigResult(
@@ -976,7 +985,7 @@ object CoreConfigManager {
         }
         val fakedns = MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED, true)
         val sniffAllTlsAndHttp =
-            MmkvManager.decodeSettingsBool(AppConfig.PREF_SNIFFING_ENABLED, true) != false
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_SNIFFING_ENABLED, AppConfig.DEFAULT_SNIFFING_ENABLED) != false
         inbound1.sniffing?.enabled = fakedns || sniffAllTlsAndHttp
         inbound1.sniffing?.routeOnly =
             MmkvManager.decodeSettingsBool(AppConfig.PREF_ROUTE_ONLY_ENABLED, false)
