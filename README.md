@@ -36,7 +36,7 @@ Validation: [native source tests](https://github.com/mtpali/MobileTinaPattNG/act
 - Native: retain PattNG Aether/Psiphon/other protocols and exact upstream gitlinks; adapt and validate AWG, recovery and narrow VLESS compatibility patches against the new native core. Never replace the new core with the old AAR.
 - Data: preserve MMKV, profile GUIDs, raw/custom JSON, metadata, protected subscription restrictions, expiry/retirement and session limits; port .ir routing and GeoData integrity.
 - UI: Auto/Manual, Smart Connect, QR hold 1.5s, scanner/import/reset, per-app defaults, notification, subscription display and links, themes, artwork and edition differences. AliMTP alone has the daemon-owned widget. Do not restore removed per-app usage history.
-- Security: preserve edition-specific vault context, integrity, signing and R8 contracts; never publish private keys. Review upstream minSdk 29 versus previous minSdk 24 before deciding supported Android versions.
+- Security: preserve edition-specific vault context, integrity, signing and R8 contracts; never publish private keys. Minimum API 29 (Android 10) is explicitly approved by the owner; API 26–28 support is no longer a release gate. Historical checkpoints below are retained for audit.
 - Release: build and test both distributions for both editions, native ABI/provenance checks, APK contents/signature and device acceptance. Original compatible signing keys are needed for in-place upgrades. No release until all gates pass.
 
 The latest published PattNG release was 2.4.1-P76; the selected newer development source is 2.4.3. This is a deliberate development baseline, not a claim that 2.4.3 is a published stable release.
@@ -68,3 +68,18 @@ MobileTina: `b3fb0c104a3405705c0d8ac6988aee71b93f578f`; AliMTP: `65564e175b90c80
 Ported the original atomic GeoData bootstrap into native initialization and replaced the old non-atomic GeoData copy in SettingsManager (the separate PattNG Psiphon update behavior is retained). Ported the compact CN/private GeoIP resolver to generated rules and full custom JSON before the no-TUN return, preserving other fields. Four original resolver tests are adapted to JUnit Jupiter. The pinned release 202610182205 and both SHA-256 values are unchanged from the original project; the latest validation workflow downloads and verifies these assets. Existing plausible user-managed GeoData files remain untouched.
 
 Heads: MobileTina `c106e32807709808c5a2b95ed9d3313bd38f4697`; AliMTP `6c5f9b7d3f6b38952d9853f50df527c651a26dea`. [Validation run](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46666458220). Full APK packaging, runtime GeoData/Real Delay device tests, API 26/28 process-routing behavior, and the .ir runtime routing policy remain open. The inherited upstream release workflow is not an approved release pipeline: it still downloads the upstream AAR rather than the patched one. Do not use it to publish either edition until the release workflow is migrated and verified.
+
+
+### Android 10 owner decision, Iran routing, protected actions, AWG editor and per-app checkpoint
+
+The owner explicitly approved Android 10 and newer only. Both editions now declare minSdk 29; targetSdk 37, compile SDK, package IDs and independent branches are retained. The gomobile, HEV and Aether build scripts target API 29 again. Earlier API 26 gates are historical, not release requirements.
+
+The .ir runtime transform and DNS routing policy, including preservation of PattNG Aether infrastructure and FakeDNS, are present in both editions. [Run 46669249187](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46669249187) completed both Android unit suites for each edition without reported test failures; lint failed only on the API 27 windowLightNavigationBar attribute under the old minSdk 26. The API 29 gates below must still pass.
+
+Both editions now have sticky actionRestricted storage, protected profile and subscription checks for user-facing deletion/edit/export, mobile row controls hidden for restricted sources, and subscription sharing rechecked by persisted ID. Internal subscription housekeeping and full-reset storage primitives remain separate. The AWG editor now carries AllowedIPs, keepalive, optional Reserved and all AWG fields through ProfileItem and its saved-state conversion. Per-app selection seeds the five installed pinned packages only when no saved set exists; saved empty sets remain empty, and enable/bypass defaults remain false. Icon fetching is bounded to four IO workers with small density-aware raster images and package update/version/night-mode memory cache keys. Regression tests were added. These new changes are not yet CI-verified.
+
+Current heads: MobileTina [7c0e5a1](https://github.com/mtpali/MobileTinaPattNG/commit/7c0e5a1cb28ca213c4dfe5206490aca58da3a770), AliMTP [16be621](https://github.com/mtpali/MobileTinaPattNG/commit/16be621b65171f7fc02d99997304d129a40f44c5).
+- [API 29 Android gate, current heads](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46671137423)
+- [API 29 HEV/Aether gate](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46671147292)
+
+Open: complete protected action audit including TV and header hold, ordinary QR/copy menu contract, backup/import/reset generation fencing, expiry/session retirement, daemon-owned Smart Connect and widget, VPN teardown/resume, scanner, artwork and edition-specific vault/signing, and final release pipeline/device acceptance. No APK published. Do not merge either review into pattng-base.
