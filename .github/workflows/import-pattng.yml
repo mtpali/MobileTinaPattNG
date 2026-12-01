@@ -1,0 +1,45 @@
+name: Import pinned PattNG baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/import-pattng.yml'
+permissions:
+  contents: write
+concurrency:
+  group: import-pattng-baseline
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch and verify pinned upstream source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATTNG_SHA: 8d1e39937c1dfae843277ce0feca7bf96faf702a
+          PATTNG_TREE: 3a661892a3590b587e35e69edd10baccee092728
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add pattng https://github.com/patterniha/PattNG.git
+          git fetch --no-tags pattng "$PATTNG_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$PATTNG_SHA"
+          test "$(git rev-parse "$PATTNG_SHA^{tree}")" = "$PATTNG_TREE"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git config credential.helper '!gh auth git-credential'
+          # Refuse to overwrite any existing branch, even on a rerun.
+          for branch in pattng-base mobiletina alimtp; do
+            if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null; then
+              echo "Ref already exists: $branch" >&2
+              exit 1
+            else
+              status=$?
+              test "$status" = 2
+            fi
+          done
+          git push --atomic origin "$PATTNG_SHA:refs/heads/pattng-base" "$PATTNG_SHA:refs/heads/mobiletina" "$PATTNG_SHA:refs/heads/alimtp"
+          git ls-remote --heads origin refs/heads/pattng-base refs/heads/mobiletina refs/heads/alimtp
