@@ -163,6 +163,8 @@ object CoreServiceManager {
         ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
 
         currentVpnInterface = vpnInterface
+        // Shared with the expiry worker so a profile is never retired while startup is in flight.
+        MmkvManager.encodeSettings(AppConfig.CACHE_SERVICE_RUNNING, true)
         launchCore(service, vpnInterface)
         // One monotonic 24-hour limit for the continuous session; a network reload must not reset it.
         MobileTinaSessionLimiter.schedule(service)
@@ -428,7 +430,11 @@ object CoreServiceManager {
      */
     fun stopCoreLoop(): Boolean {
         connectionTestScope.coroutineContext.cancelChildren()
-        val service = getService() ?: return false
+        val service = getService()
+        if (service == null) {
+            markServiceStoppedAndAcknowledge()
+            return false
+        }
         MobileTinaSessionLimiter.cancel(service)
 
         networkMonitor?.unregister()
@@ -440,13 +446,20 @@ object CoreServiceManager {
         cancelAetherWarmUp()
         AetherCoreManager.stop()
 
-        if (isRunning()) {
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    coreController.stopLoop()
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
+        // A network reload owns the core until it reaches releaseAfterStoppedReload.
+        // Do not acknowledge an expiry stop in the middle of that handover.
+        if (!isReloading) {
+            if (isRunning()) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        coreController.stopLoop()
+                        markServiceStoppedAndAcknowledge()
+                    } catch (e: Exception) {
+                        LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
+                    }
                 }
+            } else {
+                markServiceStoppedAndAcknowledge()
             }
         }
 
@@ -466,6 +479,15 @@ object CoreServiceManager {
         }
 
         return true
+    }
+
+    private fun markServiceStoppedAndAcknowledge() {
+        MmkvManager.encodeSettings(AppConfig.CACHE_SERVICE_RUNNING, false)
+        val request = MmkvManager.decodeSettingsLong(AppConfig.CACHE_SERVICE_STOP_REQUEST, 0L)
+        if (request > 0L) {
+            val completed = MmkvManager.decodeSettingsLong(AppConfig.CACHE_SERVICE_STOP_COMPLETED, 0L)
+            MmkvManager.encodeSettings(AppConfig.CACHE_SERVICE_STOP_COMPLETED, maxOf(completed, request))
+        }
     }
 
     /**
@@ -598,6 +620,7 @@ object CoreServiceManager {
             AetherCoreManager.stop()
             try {
                 coreController.stopLoop()
+                markServiceStoppedAndAcknowledge()
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop the core a stopped reload started", e)
             }
