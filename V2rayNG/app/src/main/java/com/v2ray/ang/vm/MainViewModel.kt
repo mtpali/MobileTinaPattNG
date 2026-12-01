@@ -592,6 +592,7 @@ class MainViewModel(
                     GroupMapItem(
                         id = it.guid,
                         remarks = it.subscription.remarks,
+                        usageInfo = it.subscription.usageInfo,
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)

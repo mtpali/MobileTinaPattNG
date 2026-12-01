@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
+import com.v2ray.ang.util.Utils
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
@@ -254,6 +255,16 @@ fun MainScreen(
                     ) { page ->
                         val group = groups.getOrNull(page) ?: return@HorizontalPager
 
+                        Column(Modifier.fillMaxSize()) {
+                            if (group.id.isNotEmpty()) group.usageInfo?.let { info ->
+                                SubscriptionInfoCard(
+                                    info = info,
+                                    fallbackTitle = group.remarks,
+                                    onOpenLink = { Utils.openUri(context, it) },
+                                    onRefresh = { onAction(MainAction.UpdateGroupSubscription(group.id)) },
+                                )
+                            }
+                            Box(Modifier.weight(1f)) {
                         GroupPagerPage(
                             groupId = group.id,
                             mainViewModel = mainViewModel,
@@ -277,6 +288,8 @@ fun MainScreen(
                                 bottom = bottomBarHeight + 8.dp
                             )
                         )
+                            }
+                        }
                     }
                 }
             }
