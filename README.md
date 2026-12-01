@@ -40,3 +40,15 @@ Validation: [native source tests](https://github.com/mtpali/MobileTinaPattNG/act
 - Release: build and test both distributions for both editions, native ABI/provenance checks, APK contents/signature and device acceptance. Original compatible signing keys are needed for in-place upgrades. No release until all gates pass.
 
 The latest published PattNG release was 2.4.1-P76; the selected newer development source is 2.4.3. This is a deliberate development baseline, not a claim that 2.4.3 is a published stable release.
+
+
+### Android 8 and Real Delay checkpoint
+
+Both editions now target minimum Android 8.0 (API 26), with the original target/compile SDK unchanged. The gomobile, HEV and Aether build scripts also target API 26. This is a compatibility target, not a verified installation claim: the manifest merge, dependency requirements, lint NewApi results, native builds and Android 8 device/emulator acceptance must all pass. No manifest override of incompatible dependencies is allowed.
+
+Real Delay: remove the one-second direct TCP gate from the real-protocol path (TCP-only tests remain separate); restore the secondary URL fallback for ordinary Xray probes, respecting cancellation and avoiding duplicate URLs; cap concurrent workers at 4 on API 26–28 or low-RAM devices and 32 otherwise; foreground notification precedes JNI initialization; dispatch/initialization failures send a terminal event, and service callbacks are serialized on the main looper. The current connected-server probe retains its own fallback and now signals unexpected completion errors. Aether retains its existing tunnel-specific budget. Added RealPingPolicy regression tests.
+
+The preceding Android build produced and verified the patched ARM AAR but failed the Playstore unit suite (CoreOutboundBuilderTest and SubscriptionIndexTest). The WireGuard targetStrategy default is restored to PattNG's AsIs behavior in this checkpoint to address the first regression while retaining address filtering and explicit user strategy. The storage-log test remains unresolved; no test has been disabled.
+
+Pinned heads: MobileTina `a173eb215bc92bfc44a103873c16756b586feb93`, AliMTP `89e4f7599a3d2801346715084ea29516987dd21d`.
+[API 26 Android gates](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46618686928); [HEV/Aether native gate](https://github.com/mtpali/MobileTinaPattNG/actions/workflows/validate-api26-native.yml). No APK or device acceptance yet.
