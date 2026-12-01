@@ -1046,6 +1046,7 @@ class MainViewModel(
             )
         }
         bulkTestJob = viewModelScope.launch {
+            try {
             withContext(ioDispatcher) {
                 clearAllTestDelayResults(serverGuids)
                 val resetGuids = serverGuids.toHashSet()
@@ -1058,7 +1059,14 @@ class MainViewModel(
                     }
                 }
             }
+            ensureActive()
             sendMsg2TestService(message, request.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogUtil.w(AppConfig.TAG, "Delay dispatch failed: ${e.javaClass.simpleName}")
+                if (testRequests.completeBulk(request.id) != null) resetTestStatus()
+            }
         }
     }
 

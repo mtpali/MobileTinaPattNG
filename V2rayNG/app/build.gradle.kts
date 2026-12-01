@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.v2ray.alimtp"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 37
         versionCode = 763
         versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.3"

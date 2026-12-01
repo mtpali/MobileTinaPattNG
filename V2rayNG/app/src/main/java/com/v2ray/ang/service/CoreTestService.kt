@@ -5,6 +5,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
@@ -29,6 +31,8 @@ class CoreTestService : Service() {
     }
 
     // manage active batch workers so each batch is independent and cancellable
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var latestStartId = 0
     private val activeWorkers = ConcurrentHashMap<RealPingWorkerService, String>()
     private val cancelAction by lazy {
         val intent = Intent(this, CoreTestService::class.java).putExtra(
@@ -53,7 +57,6 @@ class CoreTestService : Service() {
      */
     override fun onCreate() {
         super.onCreate()
-        CoreNativeManager.initCoreEnv(this)
     }
 
     /**
@@ -83,13 +86,22 @@ class CoreTestService : Service() {
      * @return The start mode.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        NotificationHelper.startForeground(
-            this,
+        latestStartId = startId
+        val requestId = intent?.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
+        try {
+            NotificationHelper.startForeground(
+                this,
             NotificationChannelType.CORE_TEST,
             getString(R.string.app_name),
             getString(R.string.title_real_ping_all_server),
-            cancelAction
-        )
+                cancelAction
+            )
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Test foreground start failed: ${e.javaClass.simpleName}")
+            MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
+            if (activeWorkers.isEmpty()) stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         val message = intent?.serializable<TestServiceMessage>("content")
         if (message == null) {
             stopSelf(startId)
@@ -97,15 +109,32 @@ class CoreTestService : Service() {
         }
 
         when (message.key) {
-            AppConfig.MSG_MEASURE_CONFIG_START -> handleMeasureStart(
-                message, startId, intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
-            )
+            AppConfig.MSG_MEASURE_CONFIG_START -> {
+                try {
+                    // Enter foreground before potentially slow JNI initialization on older phones.
+                    CoreNativeManager.initCoreEnv(this)
+                    handleMeasureStart(message, startId, requestId)
+                } catch (e: Exception) {
+                    failStart(requestId, startId, e)
+                } catch (e: LinkageError) {
+                    failStart(requestId, startId, e)
+                }
+            }
             AppConfig.MSG_MEASURE_CONFIG_CANCEL -> handleMeasureCancel()
             else -> {
                 NotificationHelper.stopForeground(this); stopSelf(startId)
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun failStart(requestId: String, startId: Int, error: Throwable) {
+        LogUtil.w(AppConfig.TAG, "Delay service initialization failed: ${error.javaClass.simpleName}")
+        MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
+        if (activeWorkers.isEmpty()) {
+            NotificationHelper.stopForeground(this)
+            stopSelfResult(startId)
+        }
     }
 
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
@@ -124,8 +153,10 @@ class CoreTestService : Service() {
                 guids = guidsList,
                 onlyTcp = message.onlyTcp,
                 onEvent = { event ->
-                    if (activeWorkers.containsKey(worker)) {
-                        handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
+                    mainHandler.post {
+                        if (activeWorkers.containsKey(worker)) {
+                            handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
+                        }
                     }
                 }
             )
@@ -133,8 +164,10 @@ class CoreTestService : Service() {
             worker.start()
         } else {
             MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
-            NotificationHelper.stopForeground(this)
-            stopSelf(startId)
+            if (activeWorkers.isEmpty()) {
+                NotificationHelper.stopForeground(this)
+                stopSelfResult(startId)
+            }
         }
     }
 
@@ -175,7 +208,7 @@ class CoreTestService : Service() {
                 onWorkerDone()
                 if (activeWorkers.isEmpty()) {
                     NotificationHelper.stopForeground(this)
-                    stopSelf()
+                    stopSelfResult(latestStartId)
                 }
             }
         }
