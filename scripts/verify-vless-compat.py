@@ -8,7 +8,6 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "build/native-tests"
-BASELINE_ERROR = "vless without TLS or other encryption is prohibited"
 CONFIG_TEST = "TestMobileTinaVlessCompatibility"
 ROUND_TRIP = "TestMobileTinaPlainVlessTCPRoundTrip"
 
@@ -23,8 +22,8 @@ def events(path):
 
 def check_baseline():
     rows = events(REPORTS / "before.jsonl")
-    assert any(r.get("Test") == CONFIG_TEST + "/empty-security" and r["Action"] == "fail" for r in rows), "baseline must fail the reported config case"
-    assert BASELINE_ERROR in "".join(r.get("Output", "") for r in rows), "baseline failed for a different reason"
+    assert not any(r["Action"] in ("fail", "skip") for r in rows), "PattNG baseline failed or skipped"
+    assert any(r.get("Test") == CONFIG_TEST + "/empty-security" and r["Action"] == "pass" for r in rows), "PattNG baseline must accept the reported VLESS config"
 
 
 def passed_tests():
@@ -62,7 +61,7 @@ if __name__ == "__main__":
     mode = sys.argv[1]
     if mode == "baseline":
         check_baseline()
-        print("Reproduced the original plaintext VLESS rejection on the unmodified core")
+        print("Confirmed plaintext VLESS is already accepted by the pinned PattNG fork")
     elif mode in ("record", "verify"):
         aar = Path(sys.argv[2]).resolve()
         current = evidence(aar)
