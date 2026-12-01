@@ -27,7 +27,7 @@ Native migration stage: AWG v3 and recovery patches were rebased onto the exact 
 
 Current pinned heads: MobileTina `0a789e7d47f63888b09c60e364f7c47e47479708`; AliMTP `7d9e6bf4ddc93d4193e7b7233395f5efde1e1aeb`.
 
-Validation: [native source tests](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46616917051) and [patched ARM AAR + Android unit suites](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46617046754). Results are not yet accepted. Do not use the inherited upstream release workflow, which still downloads an unpatched AAR. No APK has been released; no device acceptance is claimed.
+Validation: [native source tests](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46616917051) and [patched ARM AAR + Android unit suites](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46617046754). Native source CI passed for both editions, including the local VLESS TCP round-trip, 10 config cases, AWG config tests, WireGuard recovery and MASQUE package tests. Android AAR/Gradle CI is still in progress at this checkpoint. Do not use the inherited upstream release workflow, which still downloads an unpatched AAR. No APK has been released; no device acceptance is claimed.
 
 [Complete path inventory](migration/path-inventory.tsv) compares four pinned Git trees (642 changed paths). It identifies 86 divergent paths for each edition; these are review candidates, not a count of actual Git merge conflicts.
 
