@@ -21,7 +21,13 @@ The draft reviews compare each independent edition against the same immutable ba
 
 ## Current implementation
 
-Both branches contain initial edition identity, APK prefix and update endpoint/asset filtering changes, and a port of the pure subscription display policy with regression test sources. The policy is not yet wired to the new Compose UI. No APK has been released. No Android build or device acceptance is claimed.
+Both branches contain initial edition identity, APK prefix and update endpoint/asset filtering changes, and a port of the pure subscription display policy with regression test sources. The policy is not yet wired to the new Compose UI.
+
+Native migration stage: AWG v3 and recovery patches were rebased onto the exact PattNG replacement module (`github.com/patterniha/xray-core` at `7131abd488e0`, wrapper `99a179ae5bc2f98dc3a5f2d03ff185e0bb0eb58a`). Both initial CI jobs reached the baseline VLESS test and accepted plaintext VLESS; the historical expected rejection was wrong for this fork. The revised patch restores the independent Trojan restriction without disabling VLESS validation of encryption/flow or changing TLS/REALITY. Both branches also contain the AWG profile fields, URI/INI parser and export, reserved-triplet normalization, address-family policy and outbound mapping. PattNG DNS filtering and dialMode remain. The Kotlin service recovery trigger, editor preservation, UI, and other contracts are not yet integrated.
+
+Current pinned heads: MobileTina `0a789e7d47f63888b09c60e364f7c47e47479708`; AliMTP `7d9e6bf4ddc93d4193e7b7233395f5efde1e1aeb`.
+
+Validation: [native source tests](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46616917051) and [patched ARM AAR + Android unit suites](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46617046754). Results are not yet accepted. Do not use the inherited upstream release workflow, which still downloads an unpatched AAR. No APK has been released; no device acceptance is claimed.
 
 [Complete path inventory](migration/path-inventory.tsv) compares four pinned Git trees (642 changed paths). It identifies 86 divergent paths for each edition; these are review candidates, not a count of actual Git merge conflicts.
 
