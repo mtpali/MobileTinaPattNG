@@ -194,17 +194,18 @@ object AngConfigManager {
      */
     fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
         return try {
-            var count = parseBatchConfig(Utils.decode(server), subid, append)
+            val normalizedServer = MobileTinaImportNormalizer.normalize(server)
+            var count = parseBatchConfig(Utils.decode(normalizedServer), subid, append)
             if (count <= 0) {
-                count = parseBatchConfig(server, subid, append)
+                count = parseBatchConfig(normalizedServer, subid, append)
             }
             if (count <= 0) {
-                count = parseCustomConfigServer(server, subid, append)
+                count = parseCustomConfigServer(normalizedServer, subid, append)
             }
 
-            var countSub = parseBatchSubscription(server)
+            var countSub = parseBatchSubscription(normalizedServer)
             if (countSub <= 0) {
-                countSub = parseBatchSubscription(Utils.decode(server))
+                countSub = parseBatchSubscription(Utils.decode(normalizedServer))
             }
             if (countSub > 0) {
                 updateConfigViaSubAll()
