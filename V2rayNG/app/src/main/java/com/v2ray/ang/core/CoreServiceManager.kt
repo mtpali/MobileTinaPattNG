@@ -24,6 +24,7 @@ import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.core.MobileTinaSessionLimiter
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
@@ -163,6 +164,8 @@ object CoreServiceManager {
 
         currentVpnInterface = vpnInterface
         launchCore(service, vpnInterface)
+        // One monotonic 24-hour limit for the continuous session; a network reload must not reset it.
+        MobileTinaSessionLimiter.schedule(service)
         startNetworkMonitor(service)
     }
 
@@ -426,6 +429,7 @@ object CoreServiceManager {
     fun stopCoreLoop(): Boolean {
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
+        MobileTinaSessionLimiter.cancel(service)
 
         networkMonitor?.unregister()
         networkMonitor = null

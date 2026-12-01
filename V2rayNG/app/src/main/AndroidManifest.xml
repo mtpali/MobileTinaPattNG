@@ -40,6 +40,7 @@
     <!-- <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /> -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:name=".AngApplication"
@@ -308,6 +309,10 @@
                 <action android:name="${applicationId}.action.activity" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".receiver.MobileTinaSessionLimitReceiver"
+            android:enabled="true"
+            android:exported="false" />
         <receiver
             android:name=".receiver.BootReceiver"
             android:exported="true"
