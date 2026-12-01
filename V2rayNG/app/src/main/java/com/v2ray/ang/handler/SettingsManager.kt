@@ -316,9 +316,11 @@ object SettingsManager {
      * it, see [MmkvManager.tryRemoveSubscription]: refused, the subscription stays as it was, its updates scheduled again.
      * A default subscription the storage refused is logged.
      */
-    fun tryRemoveSubscriptionWithDefault(subid: String): Boolean {
+    fun tryRemoveSubscriptionWithDefault(subid: String, userAction: Boolean = false): Boolean {
+        if (userAction && !ProfileActionPolicy.allowsSubscription(subid)) return false
         SubscriptionUpdater.cancelOne(subId = subid)
-        if (!MmkvManager.tryRemoveSubscription(subid)) {
+        val removed = if (userAction) MmkvManager.tryRemoveUserSubscription(subid) else MmkvManager.tryRemoveSubscription(subid)
+        if (!removed) {
             SubscriptionUpdater.syncOne(subId = subid)
             return false
         }

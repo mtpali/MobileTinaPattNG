@@ -17,5 +17,6 @@ data class SubscriptionItem(
     var overrideAddress: String? = null,
     var overridePort: Int? = null,
     var usageInfo: SubscriptionUsageInfo? = null,
+    var actionRestricted: Boolean = false,
 )
 

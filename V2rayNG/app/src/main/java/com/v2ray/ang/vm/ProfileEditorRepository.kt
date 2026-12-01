@@ -7,6 +7,7 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.fmt.CustomFmt
 import com.v2ray.ang.fmt.CustomOutboundFmt
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.handler.ProfileStorageException
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.util.LogUtil
@@ -97,10 +98,10 @@ class ProfileEditorRepository : ProfileEditorSource {
         withStoredProfileNames(takes, check)
 
     override suspend fun loadProfile(guid: String): ProfileItem? =
-        withContext(Dispatchers.IO) { MmkvManager.decodeServerConfig(guid) }
+        withContext(Dispatchers.IO) { if (ProfileActionPolicy.allowsProfile(guid)) MmkvManager.decodeServerConfig(guid) else null }
 
     override suspend fun loadRaw(guid: String): String? =
-        withContext(Dispatchers.IO) { MmkvManager.decodeServerRaw(guid) }
+        withContext(Dispatchers.IO) { if (ProfileActionPolicy.allowsProfile(guid)) MmkvManager.decodeServerRaw(guid) else null }
 
     override suspend fun profileNames(excluded: Set<EConfigType>): List<String> = storedProfileNames(excluded)
 
@@ -110,15 +111,21 @@ class ProfileEditorRepository : ProfileEditorSource {
     // The profile and its configuration are written in one go, which a cancelled save does not cut in two.
     override suspend fun saveProfile(guid: String, type: EConfigType, raw: String?, edit: (ProfileItem) -> Unit): String? =
         withContext(Dispatchers.IO) {
+            if (guid.isNotBlank() && MmkvManager.decodeServerConfig(guid) != null && !ProfileActionPolicy.allowsProfile(guid)) return@withContext null
             val config = MmkvManager.decodeServerConfig(guid) ?: ProfileItem.create(type)
             edit(config)
+            if (!ProfileActionPolicy.allowsSubscription(config.subscriptionId)) return@withContext null
             storedAs(guid) {
                 if (raw == null) MmkvManager.encodeServerConfig(guid, config) else MmkvManager.encodeServerConfigWithRaw(guid, config, raw)
             }
         }
 
     override suspend fun storeProfile(guid: String, profile: ProfileItem): String? =
-        withContext(Dispatchers.IO) { storedAs(guid) { MmkvManager.encodeServerConfig(guid, profile) } }
+        withContext(Dispatchers.IO) {
+            if (guid.isNotBlank() && MmkvManager.decodeServerConfig(guid) != null && !ProfileActionPolicy.allowsProfile(guid)) return@withContext null
+            if (!ProfileActionPolicy.allowsSubscription(profile.subscriptionId)) return@withContext null
+            storedAs(guid) { MmkvManager.encodeServerConfig(guid, profile) }
+        }
 
     override suspend fun parseCustomConfig(guid: String, content: String): Result<ProfileItem> =
         withContext(Dispatchers.Default) {
@@ -156,5 +163,5 @@ class ProfileEditorRepository : ProfileEditorSource {
 
     // A refusal is logged by tryRemoveServer, which every delete goes through.
     override suspend fun deleteProfile(guid: String): Boolean =
-        withContext(Dispatchers.IO) { MmkvManager.tryRemoveServer(guid) }
+        withContext(Dispatchers.IO) { MmkvManager.tryRemoveUserServer(guid) }
 }

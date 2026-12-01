@@ -140,7 +140,7 @@ object AngConfigManager {
      */
     fun shareFullContent2Clipboard(context: Context, guid: String?): Int {
         try {
-            if (guid == null) return -1
+            if (guid == null || !ProfileActionPolicy.allowsProfile(guid)) return -1
             val result = CoreConfigManager.getV2rayConfig(context, guid)
             if (result.status) {
                 Utils.setClipboard(context, result.content)
@@ -162,6 +162,7 @@ object AngConfigManager {
      */
     private fun shareConfig(guid: String): String {
         try {
+            if (!ProfileActionPolicy.allowsProfile(guid)) return ""
             val config = MmkvManager.decodeServerConfig(guid) ?: return ""
 
             if (config.configType == EConfigType.WIREGUARD) return WireguardFmt.exportUri(config)
