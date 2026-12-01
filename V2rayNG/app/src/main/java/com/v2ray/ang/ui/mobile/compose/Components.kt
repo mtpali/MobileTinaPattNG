@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.v2ray.ang.R
 import com.v2ray.ang.util.AppIconFetcher
@@ -164,9 +166,13 @@ fun AppListItem(
     icon: Any?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconVersion: Long = 0L,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val pixels = (40 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    val iconFactory = remember(context.applicationContext, pixels) { AppIconFetcher.Factory(context.applicationContext, pixels) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -174,14 +180,17 @@ fun AppListItem(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val model = remember(icon, packageName) {
+        val model = remember(icon, packageName, iconVersion, pixels, configuration.uiMode) {
             if (icon != null) {
                 icon
             } else {
                 val data = "appicon:$packageName"
                 ImageRequest.Builder(context)
                     .data(data)
-                    .fetcherFactory(AppIconFetcher.Factory(context))
+                    .fetcherFactory(iconFactory)
+                    .size(pixels)
+                    .memoryCacheKey("$data:$iconVersion:$pixels:${configuration.uiMode}")
+                    .diskCachePolicy(CachePolicy.DISABLED)
                     .build()
             }
         }
