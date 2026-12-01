@@ -835,5 +835,5 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
-    <string name="action_smart_connect">Smart Connect</string>
+    <string name="action_smart_connect" translatable="false">Smart Connect</string>
 </resources>
