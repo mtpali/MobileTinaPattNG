@@ -8,6 +8,7 @@ import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
@@ -125,7 +126,7 @@ class SubEditRepository : SubEditSource, SubscriptionListSource {
         withStoredProfileNames(takes, check)
 
     override suspend fun loadSubscription(subId: String): SubscriptionItem? =
-        withContext(Dispatchers.IO) { MmkvManager.decodeSubscription(subId) }
+        withContext(Dispatchers.IO) { MmkvManager.decodeSubscription(subId)?.takeIf(ProfileActionPolicy::allows) }
 
     override suspend fun profileNames(excluded: Set<EConfigType>): List<String> = storedProfileNames(excluded)
 
@@ -139,10 +140,7 @@ class SubEditRepository : SubEditSource, SubscriptionListSource {
     override suspend fun saveSubscription(subId: String, edit: (SubscriptionItem) -> Unit): String? =
         withContext(Dispatchers.IO) {
             // A new subscription gets its key here, so that its updates are scheduled under it.
-            val key = subId.ifBlank { Utils.getUuid() }
-            val subItem = MmkvManager.decodeSubscription(key) ?: SubscriptionItem()
-            edit(subItem)
-            MmkvManager.tryEncodeSubscription(key, subItem) ?: return@withContext null
+            val key = MmkvManager.tryEncodeUserSubscription(subId, edit) ?: return@withContext null
             SubscriptionUpdater.syncOne(subId = key)
             SettingsChangeManager.makeSetupGroupTab()
             key
@@ -151,7 +149,7 @@ class SubEditRepository : SubEditSource, SubscriptionListSource {
     // A refusal is logged by MmkvManager.tryRemoveSubscription.
     override suspend fun deleteSubscription(subId: String): Boolean =
         withContext(Dispatchers.IO) {
-            SettingsManager.tryRemoveSubscriptionWithDefault(subId).also { removed ->
+            SettingsManager.tryRemoveSubscriptionWithDefault(subId, userAction = true).also { removed ->
                 if (removed) SettingsChangeManager.makeSetupGroupTab()
             }
         }

@@ -163,19 +163,15 @@ class MainRepository(
     override fun moveServer(groupId: String, fromGuid: String, toGuid: String) =
         MmkvManager.tryMoveServer(groupId, fromGuid, toGuid)
 
-    override fun removeServer(guid: String) = MmkvManager.tryRemoveServer(guid)
+    override fun removeServer(guid: String) = MmkvManager.tryRemoveUserServer(guid)
 
-    override fun removeAllServer(): Int = MmkvManager.removeAllServer()
+    override fun removeAllServer(): Int = getServerGuidList("").count(MmkvManager::tryRemoveUserServer)
 
     override fun removeInvalidServerByGuid(guid: String): Int =
-        MmkvManager.removeInvalidServer(guid)
+        MmkvManager.removeUserInvalidServer(guid)
 
     override fun removeInvalidServersInGroup(groupId: String): Int =
-        if (groupId.isEmpty()) {
-            MmkvManager.removeInvalidServer("")
-        } else {
-            getServerGuidList(groupId).sumOf(::removeInvalidServerByGuid)
-        }
+        getServerGuidList(groupId).sumOf(::removeInvalidServerByGuid)
 
     override fun clearAllTestDelayResults(guids: List<String>) =
         MmkvManager.clearAllTestDelayResults(guids)

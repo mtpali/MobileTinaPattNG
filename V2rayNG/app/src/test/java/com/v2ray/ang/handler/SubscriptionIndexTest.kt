@@ -108,6 +108,21 @@ class SubscriptionIndexTest {
     }
 
     @Test
+    fun protectedSourceRemainsSealedAcrossAStaleWriterAndUserRemovalIsRefused() {
+        mainValues["SUB_IDS"] = """["a"]"""
+        mainValues["SUB_SERVERS_a"] = """["p1"]"""
+        subValues["a"] = JsonUtil.toJson(SubscriptionItem(remarks = "#private", url = "https://example.com/sub"))
+        stored("p1", "a")
+        assertEquals("a", MmkvManager.tryEncodeSubscription("a", SubscriptionItem(remarks = "Brand", url = "https://example.com/sub")))
+        assertTrue(MmkvManager.decodeSubscription("a")!!.actionRestricted)
+        assertFalse(MmkvManager.tryRemoveUserServer("p1"))
+        assertFalse(MmkvManager.tryRemoveUserSubscription("a"))
+        assertNull(MmkvManager.tryEncodeUserSubscription("a") { it.remarks = "Other" })
+        assertEquals(listOf("p1"), MmkvManager.decodeServerList("a"))
+        assertEquals(listOf("a"), MmkvManager.decodeSubsList())
+    }
+
+    @Test
     fun duplicateIdsKeepTheirFirstPositionWithoutWritingStorage() {
         val stored = """["second","first","second","third","first"]"""
         mainValues["SUB_IDS"] = stored

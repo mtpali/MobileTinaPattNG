@@ -450,6 +450,21 @@ object MmkvManager {
      * then its payloads, its raw configuration among them, which [removeServer] used to leave behind. False, with
      * nothing removed, when the storage refused the list without it, which is logged.
      */
+    // User-facing removal is separate from internal subscription replacement and full reset.
+    fun encodeUserServerConfig(guid: String, config: ProfileItem, raw: String? = null): String? = withProfileIndexLock {
+        if (guid.isNotBlank() && decodeServerConfig(guid) != null && !ProfileActionPolicy.allowsProfile(guid)) return@withProfileIndexLock null
+        if (!ProfileActionPolicy.allowsSubscription(config.subscriptionId)) return@withProfileIndexLock null
+        if (raw == null) encodeServerConfig(guid, config) else encodeServerConfigWithRaw(guid, config, raw)
+    }
+
+    fun tryRemoveUserServer(guid: String): Boolean = withProfileIndexLock {
+        ProfileActionPolicy.allowsProfile(guid) && tryRemoveServer(guid)
+    }
+
+    fun removeUserInvalidServer(guid: String): Int = withProfileIndexLock {
+        if (ProfileActionPolicy.allowsProfile(guid)) removeInvalidServer(guid) else 0
+    }
+
     fun tryRemoveServer(guid: String): Boolean {
         if (guid.isBlank()) return true
         return withProfileIndexLock {
@@ -796,11 +811,23 @@ object MmkvManager {
      * logged. Refused, the subscription is as it was: a new one leaves nothing behind, and one stored before is put
      * back as it was stored, which, refused too, is logged.
      */
+    fun tryEncodeUserSubscription(guid: String, edit: (SubscriptionItem) -> Unit): String? = withProfileIndexLock {
+        val existing = guid.takeIf { it.isNotBlank() }?.let(::decodeSubscription)
+        if (guid.isNotBlank() && (existing == null || !ProfileActionPolicy.allows(existing))) return@withProfileIndexLock null
+        val item = existing ?: SubscriptionItem()
+        ProfileActionPolicy.seal(item)
+        edit(item)
+        tryEncodeSubscription(guid, item)
+    }
+
     fun tryEncodeSubscription(guid: String, subItem: SubscriptionItem, listFirst: Boolean = false): String? {
         val key = guid.ifBlank { Utils.getUuid() }
         return withProfileIndexLock {
             val previous = subStorage.decodeString(key)
-            if (!subStorage.encode(key, JsonUtil.toJson(subItem))) {
+            val oldItem = previous?.let { JsonUtil.fromJsonSafe(it, SubscriptionItem::class.java) }
+            val sealed = subItem.copy()
+            ProfileActionPolicy.seal(sealed, oldItem)
+            if (!subStorage.encode(key, JsonUtil.toJson(sealed))) {
                 LogUtil.e(TAG, "MmkvManager: the storage refused subscription $key")
                 return@withProfileIndexLock null
             }
@@ -826,6 +853,10 @@ object MmkvManager {
      * of the subscriptions back as it was stored, and should the storage refuse that too, the subscription stays out of
      * it, its profiles and payloads kept, which is logged as well.
      */
+    fun tryRemoveUserSubscription(subid: String): Boolean = withProfileIndexLock {
+        ProfileActionPolicy.allowsSubscription(subid) && tryRemoveSubscription(subid)
+    }
+
     fun tryRemoveSubscription(subid: String): Boolean = withProfileIndexLock {
         val storedSubs = mainStorage.decodeString(KEY_SUB_IDS)
         val subsList = decodeSubsList()
@@ -869,7 +900,9 @@ object MmkvManager {
         if (json.isNullOrBlank()) return null
         val item = JsonUtil.fromJsonSafe(json, SubscriptionItem::class.java)
             ?: if (newIfUnreadable) SubscriptionItem() else return true
+        ProfileActionPolicy.seal(item)
         if (!change(item)) return true
+        ProfileActionPolicy.seal(item)
         if (!subStorage.encode(subId, JsonUtil.toJson(item))) {
             LogUtil.e(TAG, "MmkvManager: the storage refused subscription $subId $what")
             return false
