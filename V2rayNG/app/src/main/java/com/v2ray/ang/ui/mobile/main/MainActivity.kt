@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -17,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -71,6 +74,8 @@ import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.readBytesLimited
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -82,6 +87,9 @@ open class MainActivity : HelperBaseComponentActivity() {
     private var connectionActionGeneration = 0L
     private var smartPermissionPending = false
     private var resetConfirmationVisible by mutableStateOf(false)
+    private var resetFailed by mutableStateOf(false)
+    private var offlineNoticeVisible by mutableStateOf(false)
+    private var subscriptionRefreshCheck: Job? = null
     private var noticeLinks by mutableStateOf<List<Pair<String, String>>?>(null)
     private var firstUseSystemDialog = false
 
@@ -230,6 +238,36 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.onAction(MainAction.RefreshServiceState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!forwardingToTv && this !is TvMainActivity) requestSubscriptionRefresh(automatic = true)
+    }
+
+    override fun onPause() {
+        subscriptionRefreshCheck?.cancel()
+        offlineNoticeVisible = false
+        super.onPause()
+    }
+
+    private fun requestSubscriptionRefresh(automatic: Boolean) {
+        if (subscriptionRefreshCheck?.isActive == true || mainViewModel.isRefreshingSubscriptions.value) return
+        subscriptionRefreshCheck = lifecycleScope.launch {
+            val connected = withContext(Dispatchers.IO) {
+                if (automatic && !MmkvManager.decodeSettingsBool(FIRST_USE_PERMISSIONS_DONE, false)) {
+                    return@withContext null
+                }
+                val manager = getSystemService(ConnectivityManager::class.java)
+                val capabilities = manager?.getNetworkCapabilities(manager.activeNetwork)
+                capabilities?.let {
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                } ?: false
+            }
+            if (connected == true) mainViewModel.refreshSubscriptionsInForeground(automatic)
+            else if (connected == false) offlineNoticeVisible = true
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) {
@@ -248,6 +286,26 @@ open class MainActivity : HelperBaseComponentActivity() {
                 onOpen = { url -> Utils.openUri(this, url) },
                 onDismiss = ::dismissFirstUseNotice,
             onContactDeveloper = ::openDeveloperTelegram,
+            )
+        }
+        if (offlineNoticeVisible) {
+            LaunchedEffect(Unit) {
+                delay(3_000L)
+                offlineNoticeVisible = false
+            }
+            AlertDialog(
+                onDismissRequest = { offlineNoticeVisible = false },
+                text = { Text(stringResource(R.string.product_enable_internet)) },
+                confirmButton = {},
+            )
+        }
+        if (resetFailed) {
+            AlertDialog(
+                onDismissRequest = { resetFailed = false },
+                text = { Text(stringResource(R.string.product_reset_failed)) },
+                confirmButton = {
+                    TextButton(onClick = { resetFailed = false }) { Text(stringResource(R.string.action_ok)) }
+                },
             )
         }
         if (resetConfirmationVisible) {
@@ -273,7 +331,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, onAction, onNavigate)
+        MainScreen(mainViewModel, onAction, onNavigate) { requestSubscriptionRefresh(automatic = false) }
     }
 
     private fun handleMainAction(action: MainAction) {
@@ -352,9 +410,8 @@ open class MainActivity : HelperBaseComponentActivity() {
             if (MobileTinaResetManager.reset(applicationContext)) {
                 mainViewModel.setupGroupTab(forceRefresh = true)
                 mainViewModel.onAction(MainAction.RefreshServiceState)
-                toastSuccess(R.string.toast_success)
             } else {
-                toast(R.string.toast_failure)
+                resetFailed = true
             }
         }
     }

@@ -2,6 +2,8 @@
 <resources>
     <!-- Night theme: override window background and status bar flags for dark mode -->
     <style name="AppThemeBaseCommon" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <!-- Android 10+ Force Dark can recolor themed views separately from Compose surfaces. -->
+        <item name="android:forceDarkAllowed">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>

@@ -2,6 +2,7 @@ package com.v2ray.ang.vm
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -115,6 +116,9 @@ class MainViewModel(
         )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+    private val _isRefreshingSubscriptions = MutableStateFlow(false)
+    val isRefreshingSubscriptions: StateFlow<Boolean> = _isRefreshingSubscriptions.asStateFlow()
+    private var lastForegroundRefreshAt: Long? = null
 
     // ---------- Keyword filtering ----------
     private var filterJob: Job? = null
@@ -728,6 +732,42 @@ class MainViewModel(
     }
 
 
+
+    fun refreshSubscriptionsInForeground(automatic: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (_isRefreshingSubscriptions.value) return
+        if (automatic && lastForegroundRefreshAt?.let { now - it < 30_000L } == true) return
+
+        _isRefreshingSubscriptions.value = true
+        lastForegroundRefreshAt = now
+        viewModelScope.launch {
+            try {
+                val result = withContext(ioDispatcher) { AngConfigManager.updateConfigViaSubAll() }
+                if (result.configCount > 0) {
+                    setupGroupTab(forceRefresh = true).join()
+                } else if (result.successCount > 0) {
+                    val latestUsage = withContext(ioDispatcher) {
+                        getSubscriptions().associate { entry ->
+                            val subscription = entry.subscription
+                            val usage = subscription.usageInfoForDisplay()
+                            entry.guid to if (ProfileActionPolicy.allows(subscription)) usage else usage?.copy(title = null)
+                        }
+                    }
+                    _uiState.update { state ->
+                        state.copy(groups = state.groups.map { group ->
+                            group.copy(usageInfo = latestUsage[group.id])
+                        })
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Foreground subscription refresh failed", error)
+            } finally {
+                _isRefreshingSubscriptions.value = false
+            }
+        }
+    }
 
     private fun updateSubscriptions(subId: String = uiState.value.selectedGroupId) {
         SubscriptionUpdateViewModel(app).updateSubscriptions(

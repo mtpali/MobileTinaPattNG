@@ -405,6 +405,7 @@ object MmkvManager {
         rawConfigs: Map<String, String>,
         subscriptionId: String,
         append: Boolean,
+        preserveUnchanged: Boolean = false,
     ) {
         if (profiles.isEmpty()) return
 
@@ -414,6 +415,16 @@ object MmkvManager {
             } else {
                 decodeServerList(subscriptionId).toList()
             }
+            val replacedProfiles = replacedServers.associateWith(::decodeServerConfig)
+            val keptGroups = ProfileReplacement.findKeptGroups(replacedProfiles, profiles.values)
+            if (preserveUnchanged && replacedProfiles.size == profiles.size + keptGroups.size) {
+                val existing = replacedProfiles.filterKeys { it !in keptGroups }.mapNotNull { (guid, profile) ->
+                    profile?.let { it to decodeServerRaw(guid) }
+                }
+                val incoming = profiles.map { (guid, profile) -> profile to rawConfigs[guid] }
+                if (ProfileReplacement.hasSameSubscriptionProfiles(existing, incoming)) return@withProfileIndexLock
+            }
+
             val previousSelection = getSelectServer()
             val selectedProfile = if (!append &&
                 previousSelection != null &&
@@ -445,10 +456,7 @@ object MmkvManager {
             val serverList = if (append) {
                 decodeServerList(subscriptionId)
             } else {
-                ProfileReplacement.findKeptGroups(
-                    replacedProfiles = replacedServers.associateWith(::decodeServerConfig),
-                    profiles = profiles.values,
-                ).toMutableList()
+                keptGroups.toMutableList()
             }
             val indexedServers = serverList.toHashSet()
             profiles.keys.forEach { guid ->

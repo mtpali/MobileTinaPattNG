@@ -842,7 +842,7 @@
     <string name="action_smart_connect" translatable="false">Smart Connect</string>
     <string name="product_connected" translatable="false">متصل شد</string>
     <string name="product_disconnected" translatable="false">فیلترشکن خاموش است</string>
-    <string name="product_connecting" translatable="false">در حال اتصال…</string>
+    <string name="product_connecting" translatable="false">درحال اتصال...</string>
     <string name="product_connection_failed" translatable="false">اتصال ناموفق بود</string>
     <string name="product_subscription_ended" translatable="false">اشتراک شما به پایان رسید</string>
     <string name="product_tap_for_ping" translatable="false">برای بررسی پینگ لمس کنید</string>
@@ -866,4 +866,9 @@
     <string name="product_import_clipboard" translatable="false">ورود از کلیپ‌بورد</string>
     <string name="product_import_local" translatable="false">ورود از فایل</string>
     <string name="product_subscription_title" translatable="false">instagram : mobile.tina</string>
+    <string name="product_ping_inactive" translatable="false">غیرفعال</string>
+    <string name="product_ping_testing" translatable="false">در حال بررسی سرورها…</string>
+    <string name="product_ping_format" translatable="false">پینگ : %1$s</string>
+    <string name="product_enable_internet" translatable="false">لطفا اینترنت را روشن کنید</string>
+    <string name="product_reset_failed" translatable="false">پاک‌سازی اشتراک‌ها و کانفیگ‌ها انجام نشد.</string>
 </resources>
