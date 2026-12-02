@@ -7,6 +7,11 @@ plugins {
 
 android {
     namespace = "com.v2ray.ang"
+    val hardenedBuild = providers.gradleProperty("FINAL_HARDENED_BUILD").orNull.toBoolean()
+    val expectedCertificate = providers.gradleProperty("MOBILETINA_EXPECTED_CERT_SHA256").orNull.orEmpty().lowercase()
+    if (hardenedBuild) {
+        require(expectedCertificate.matches(Regex("[0-9a-f]{64}"))) { "Set the expected signing certificate SHA-256 for hardened builds" }
+    }
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -44,12 +49,18 @@ android {
             }
         }
 
+        buildConfigField("String", "MOBILETINA_VAULT_NAMESPACE", "\"com.v2ray.mobiletina\"")
+        buildConfigField("boolean", "MOBILETINA_HARDENED_BUILD", "false")
+        buildConfigField("String", "MOBILETINA_EXPECTED_CERT_SHA256", "\"\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = hardenedBuild
+            isShrinkResources = hardenedBuild
+            buildConfigField("boolean", "MOBILETINA_HARDENED_BUILD", hardenedBuild.toString())
+            buildConfigField("String", "MOBILETINA_EXPECTED_CERT_SHA256", "\"$expectedCertificate\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

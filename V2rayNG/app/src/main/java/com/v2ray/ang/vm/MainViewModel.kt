@@ -31,6 +31,7 @@ import com.v2ray.ang.ui.mobile.main.MainServiceEvent
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.ui.mobile.main.MainTestRequests
 import com.v2ray.ang.ui.mobile.main.MainUiState
+import com.v2ray.ang.ui.w
 import com.v2ray.ang.ui.mobile.main.component.ServerGroupUiState
 import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import com.v2ray.ang.ui.mobile.main.component.aetherProtocolLabels
@@ -611,11 +612,14 @@ class MainViewModel(
                 if (forceRefresh) {
                     cacheMutex.withLock { groupDataCache.clear() }
                 }
-                val groups = getSubscriptions().map {
+                val groups = getSubscriptions().map { entry ->
+                    val subscription = entry.subscription
+                    val protected = !ProfileActionPolicy.allows(subscription)
+                    val usage = subscription.usageInfoForDisplay()
                     GroupMapItem(
-                        id = it.guid,
-                        remarks = it.subscription.remarks,
-                        usageInfo = it.subscription.usageInfoForDisplay(),
+                        id = entry.guid,
+                        remarks = if (protected) w.a() else subscription.remarks,
+                        usageInfo = if (protected) usage?.copy(title = null) else usage,
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)

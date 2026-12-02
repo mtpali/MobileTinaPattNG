@@ -3,12 +3,13 @@ package com.v2ray.ang.handler
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.ui.r
 
 /** Every user export/editor/deletion entry rechecks persisted ownership. */
 internal object ProfileActionPolicy {
     fun restricted(value: String): Boolean {
         val source = value.trim().trimStart('\uFEFF').trimStart()
-        return source.isNotEmpty() && (source.startsWith("https://raw.githubusercontent.com/", ignoreCase = true) || source.first().code == 35)
+        return source.isNotEmpty() && !r.b(source)
     }
 
     fun seal(item: SubscriptionItem, previous: SubscriptionItem? = null) {
