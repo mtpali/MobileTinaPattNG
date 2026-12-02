@@ -1,5 +1,6 @@
 package com.v2ray.ang.handler
 
+import android.os.SystemClock
 import android.util.Log
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.LogUtil
@@ -120,6 +121,47 @@ class SubscriptionIndexTest {
         assertNull(MmkvManager.tryEncodeUserSubscription("a") { it.remarks = "Other" })
         assertEquals(listOf("p1"), MmkvManager.decodeServerList("a"))
         assertEquals(listOf("a"), MmkvManager.decodeSubsList())
+    }
+
+    @Test
+    fun retirementPreservesTheMarkerGuidInADisabledLocalGroup() {
+        mainValues["SUB_IDS"] = """["remote"]"""
+        mainValues["SUB_SERVERS_remote"] = """["normal","marker"]"""
+        mainValues["SELECTED_SERVER"] = "normal"
+        subValues["remote"] = JsonUtil.toJson(SubscriptionItem(url = "https://example.com/sub"))
+        stored("normal", "remote")
+        profileValues["marker"] = JsonUtil.toJson(ProfileItem.create(EConfigType.SOCKS).apply {
+            subscriptionId = "remote"
+            server = "1"
+            serverPort = "1"
+        })
+        whenever(profiles.encode(any<String>(), any<String>())).thenAnswer {
+            profileValues[it.getArgument(0)] = it.getArgument(1)
+            true
+        }
+        whenever(settings.decodeLong("DATA_RESET_UNTIL")).thenReturn(1_000L)
+        whenever(settings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(true)
+        try {
+            mockStatic(SystemClock::class.java).use { clock ->
+                clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenReturn(100L)
+                assertFalse(MmkvManager.retireSubscription(999L, "remote", fromMarker = true))
+                assertEquals(listOf("normal", "marker"), MmkvManager.decodeServerList("remote"))
+                assertTrue(MmkvManager.retireSubscription(1_000L, "remote", fromMarker = true))
+            }
+            val localId = MmkvManager.decodeSubsList().single()
+            assertFalse(localId == "remote")
+            val local = MmkvManager.decodeSubscription(localId)!!
+            assertFalse(local.enabled)
+            assertTrue(local.url.isEmpty())
+            assertEquals(listOf("marker"), MmkvManager.decodeServerList(localId))
+            assertEquals(localId, MmkvManager.decodeServerConfig("marker")?.subscriptionId)
+            assertFalse(MmkvManager.hasRetirementMarker(localId))
+            assertEquals("marker", MmkvManager.getSelectServer())
+            verify(profiles).removeValuesForKeys(arrayOf("normal"))
+        } finally {
+            whenever(settings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+            whenever(settings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(false)
+        }
     }
 
     @Test

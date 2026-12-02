@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.text.TextUtils
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.AngApplication
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.TlsSettingsCheck
 import com.v2ray.ang.dto.SubscriptionUpdateResult
@@ -211,9 +212,12 @@ object AngConfigManager {
                     ?: CustomSubscriptionExpiry.parse(Utils.decode(normalizedServer))
                 if (customExpiry != null) {
                     MmkvManager.withDataGeneration(generation) {
-                        MmkvManager.updateCustomExpiry(subid.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID }, customExpiry)
+                        val group = subid.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID }
+                        MmkvManager.updateCustomExpiry(group, customExpiry)
+                        MobileTinaExpiryManager.sync(AngApplication.application, group, customExpiry)
                     }
                 }
+                MobileTinaExpiryManager.checkRemoteMarker(AngApplication.application, subid.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID })
             }
 
             var countSub = parseBatchSubscription(normalizedServer, generation)
@@ -590,12 +594,17 @@ object AngConfigManager {
                 val customExpiry = CustomSubscriptionExpiry.parse(configText)
                     ?: CustomSubscriptionExpiry.parse(Utils.decode(configText))
                 val stored = MmkvManager.withDataGeneration(generation) {
-                    MmkvManager.finishSubscriptionUpdate(it.guid, it.subscription.lastUpdated, usageInfo, customExpiry)
+                    val updated = MmkvManager.finishSubscriptionUpdate(it.guid, it.subscription.lastUpdated, usageInfo, customExpiry)
+                    if (updated && customExpiry != null) {
+                        MobileTinaExpiryManager.sync(AngApplication.application, it.guid, customExpiry)
+                    }
+                    updated
                 }
                 if (stored != true) {
                     LogUtil.i(AppConfig.TAG, "Subscription removed during its update: ${it.guid}")
                     return SubscriptionUpdateResult(skipCount = 1)
                 }
+                MobileTinaExpiryManager.checkRemoteMarker(AngApplication.application, it.guid)
                 LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
                 return SubscriptionUpdateResult(
                     configCount = count,

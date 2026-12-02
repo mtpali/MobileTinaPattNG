@@ -292,6 +292,9 @@
         </service>
 
         <receiver
+            android:name=".receiver.MobileTinaExpiryReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".receiver.MobileTinaSessionLimitReceiver"
             android:enabled="true"
             android:exported="false" />
@@ -301,7 +304,6 @@
             android:label="BootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
