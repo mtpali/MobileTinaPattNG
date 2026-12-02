@@ -21,6 +21,19 @@ Two independent Android editions under development on PattNG 2.4.4-P78. **Work i
 
 The draft reviews compare each independent edition against the same immutable baseline. Do not merge either into the baseline.
 
+## P78 screenshot corrections and new application IDs
+
+| Edition | Android name | Application ID | Verified source | Standalone ARM test APK |
+|---|---|---|---|---|
+| MobileTina | فیلترشکن | `com.pattng.mobiletina` | [0fa10ba6](https://github.com/mtpali/MobileTinaPattNG/commit/0fa10ba697a771d940680f49c88c02481576d54e) | [APK](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46930113131/artifacts/15634572556) |
+| AliMTP | VPN | `com.pattng.alimtp` | [9d016f43](https://github.com/mtpali/MobileTinaPattNG/commit/9d016f43926530d23ed13a327bd0715a62abce51) | [APK](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46929065738/artifacts/15633167697) |
+
+The phone drawer uses the four edition actions. The toolbar has the dedicated QR shortcut and the reduced import and overflow menus. Manual mode shows subscription tabs with an underline, compact outlined server rows with latency when available, and the original dock overlap. The first-use dialog uses the original border and button treatment. The system VPN settings shortcut, help link and unused startup-setting handlers were removed.
+
+Smart Connect preserves prior measured latency during selection retries and refreshes the UI from the stored results when a probe is cancelled or the daemon connects. The JVM regression reproduces a persisted measurement arriving before the UI receives a probe reply. MobileTina's bundled encrypted records still use their original sealing context, independently of the installed application ID.
+
+[Android and native validation passed for both commits](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46930111712). Each standalone APK was checked for its Android label, application ID, signing certificate and ten native libraries per ARM ABI. Android treats the new IDs as separate installations. The F-Droid variants keep their `.fdroid` suffix. **Not run** — visual comparison and Smart Connect acceptance on a physical Android device.
+
 ## P78 phone UI and dual-ARM package
 
 The phone launcher now follows the original MobileTinaVPN layouts at [MobileTina 6e035a2a](https://github.com/mtpali/MobileTinaVPN/commit/6e035a2a8401f9529abb502558cb28e34b5748e1) and [AliMTP b3e9debe](https://github.com/mtpali/MobileTinaVPN/commit/b3e9debe05a63fb6cb242d4fab440de9cb0985f0). The two mode tabs, scrollable Auto panel, 92 dp Manual control and dock, original font, blue/OLED theme, and edition-specific drawer artwork now use the existing P78 service and storage state. Server management uses the legacy Edit / Share / Delete flow, retains protected-source checks, and starts single-profile Real Delay when the VPN is off. The subscription card shows the remaining time or ending state. The first-use notice precedes the camera and VPN permission flows, and the About page reads its edition's brand links from the vault.
