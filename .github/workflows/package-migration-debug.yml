@@ -24,11 +24,11 @@ jobs:
           - edition: mobiletina
             product: MobileTina
             package: com.v2ray.mobiletina
-            sha: 2fee0c8a1d02107adfcb46eb0513e770ca8473b2
+            sha: 83eaf9aff0a7045d95f27d71d3bd3b460363dbd2
           - edition: alimtp
             product: AliMTP
             package: com.v2ray.alimtp
-            sha: 435c1017b6886bfd05da34a9ce4044448972e41e
+            sha: da9148b9e6dd0dc392f8bc3de856742a29dac9ec
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -135,7 +135,7 @@ jobs:
         working-directory: V2rayNG
         run: |
           chmod +x gradlew
-          ./gradlew -PFAT_APK_ABIS='arm64-v8a;armeabi-v7a' \
+          ./gradlew \
             :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest \
             :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
 
@@ -189,7 +189,7 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=$PRODUCT Migration Test"
           certificate_sha="$(keytool -exportcert -keystore "$key_file" -alias migration-test \
             -storepass:env PATTNG_TEST_KEY_PASSWORD | sha256sum | cut -d ' ' -f 1)"
-          ./gradlew -PFAT_APK_ABIS='arm64-v8a;armeabi-v7a' -PFINAL_HARDENED_BUILD=true \
+          ./gradlew -PFINAL_HARDENED_BUILD=true \
             -PMOBILETINA_EXPECTED_CERT_SHA256="$certificate_sha" \
             :app:assemblePlaystoreRelease :app:assembleFdroidRelease --stacktrace
 
@@ -223,5 +223,13 @@ jobs:
           path: |
             test-apks/
             build/native-tests/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the standalone dual-ARM test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.product }}-2.4.4-P78-dual-ARM-test-APK
+          path: test-apks/hardened-test/${{ matrix.product }}-playstore-2.4.4-P78-hardened-test-arm.apk
           if-no-files-found: error
           retention-days: 14
