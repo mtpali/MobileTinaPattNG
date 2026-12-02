@@ -1,11 +1,12 @@
 # MobileTinaPattNG
 
-Two independent Android editions under development on PattNG 2.4.3-P77. **Work in progress: do not distribute or install as an upgrade.**
+Two independent Android editions under development on PattNG 2.4.4-P78. **Work in progress: do not distribute or install as an upgrade.**
 
 ## Pinned inputs and branches
 
 | Input | Commit |
 |---|---|
+| PattNG 2.4.4-P78 release | [79e2b78](https://github.com/patterniha/PattNG/releases/tag/2.4.4-P78) |
 | PattNG 2.4.3-P77 release | [3120573](https://github.com/patterniha/PattNG/releases/tag/2.4.3-P77) |
 | PattNG original comparison baseline | [8d1e399](https://github.com/patterniha/PattNG/commit/8d1e39937c1dfae843277ce0feca7bf96faf702a) |
 | v2rayNG comparison baseline | [aa4b055](https://github.com/2dust/v2rayNG/commit/aa4b05503a504a3f2e43818e6ee8ebf1caaa3df0) |
@@ -20,6 +21,22 @@ Two independent Android editions under development on PattNG 2.4.3-P77. **Work i
 
 The draft reviews compare each independent edition against the same immutable baseline. Do not merge either into the baseline.
 
+## PattNG 2.4.4-P78 checkpoint
+
+Both editions now use the official [PattNG 2.4.4-P78 release](https://github.com/patterniha/PattNG/releases/tag/2.4.4-P78) at `79e2b783a692e8926a2060bfa4e1dafcf11cbfba`. The four upstream paths updated the AndroidLibXrayLite revision, version metadata, Gradle wrapper and Android Gradle Plugin. The edition branches carry forward their validated P77 source history and app IDs.
+
+| Edition | Source commit | Minimum Android |
+|---|---|---|
+| MobileTina | [2fee0c8a](https://github.com/mtpali/MobileTinaPattNG/commit/2fee0c8a1d02107adfcb46eb0513e770ca8473b2) | 10 / API 29 |
+| AliMTP | [435c1017](https://github.com/mtpali/MobileTinaPattNG/commit/435c1017b6886bfd05da34a9ce4044448972e41e) | 10 / API 29 |
+
+P78 pins AndroidLibXrayLite at `21404f2ab5732072b6fde1607366e82a050dadf4`, Gradle at 9.9.3 and AGP at 9.5.2. The wrapper uses the same Xray replacement source as P77, so the three native patches for AmneziaWG, recovery and VLESS carry forward. The APK version code is 764.
+
+- [P78 Android regression and lint checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46871958913)
+- [P78 Android ARM APK packaging and signing checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46871963288)
+
+The packaging workflow creates APKs with test signatures for clean-install testing. In-place upgrades require the original compatible signing keys. Device acceptance remains pending.
+
 ## PattNG 2.4.3-P77 checkpoint
 
 Both independent editions now incorporate all source changes between the original [comparison baseline](https://github.com/patterniha/PattNG/commit/8d1e39937c1dfae843277ce0feca7bf96faf702a) and the official [2.4.3-P77 release](https://github.com/patterniha/PattNG/releases/tag/2.4.3-P77) at `3120573a47b79c6b5e9e9da6df36626db83ff33e`. The edition commits add Brazilian Portuguese, TV settings, DNS whitespace normalization, shared dynamic SOCKS port persistence, SNI for certificate fingerprints, asset-screen state restoration, and scroll-to-first after delay sorting. The boot auto-connect option stays absent in both mobile and TV edition settings. The expiry receiver still recovers pending work after boot and package update.
@@ -31,7 +48,7 @@ Both independent editions now incorporate all source changes between the origina
 
 P77 pins AndroidLibXrayLite at `31b8ca3bdab48f1726cbe6951ed83b7edd0a1431` and Xray at `15494e07126ff81ca9fbd898aabfeabb9690aa4e`. The three native patches applied to that exact Xray checkout with zero fuzz. The updated VLESS patch accepts saved single-server, single-user VLESS configurations using `vnext` and applies the current encryption and flow checks. It preserves the independent Trojan policy and upstream XDrive validation. The edition ancestry includes the reset lease and stale-write guards, subscription expiry and retirement work, independent artwork and vaults, and AliMTP's daemon-owned Smart Connect and widget.
 
-[Android CI at the P77 source commits](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46869780194)  
+[Passed Android CI at the P77 source commits](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46869780194)  
 [Dual-ARM APK packaging and signing checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46869784480)
 
 **Not run** — physical-device or emulator acceptance of VPN start, stop, sleep/network recovery, QR and widget interactions, and expiry retirement. The execution workspace has neither a connected Android device nor a KVM-backed emulator. The packaging job uses per-run test signatures for clean-install acceptance. In-place upgrades require the original compatible signing keys.
