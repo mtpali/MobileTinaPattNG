@@ -26,13 +26,13 @@ Both independent editions now incorporate all source changes between the origina
 
 | Edition | Source commit | Minimum Android |
 |---|---|---|
-| MobileTina | [869c4f71](https://github.com/mtpali/MobileTinaPattNG/commit/869c4f7189e9c32d6afa785480194d1bb6f2a18a) | 10 / API 29 |
-| AliMTP | [37a32b5f](https://github.com/mtpali/MobileTinaPattNG/commit/37a32b5fe4906b7832f010a36c77d85a44ce7cd2) | 10 / API 29 |
+| MobileTina | [64def4a6](https://github.com/mtpali/MobileTinaPattNG/commit/64def4a6d06c6ee80bfd5f6b6b8cbb5f1ad6412a) | 10 / API 29 |
+| AliMTP | [fa798170](https://github.com/mtpali/MobileTinaPattNG/commit/fa7981709d4e4052b0ca3d18ee872d1800acb7ac) | 10 / API 29 |
 
 P77 pins AndroidLibXrayLite at `31b8ca3bdab48f1726cbe6951ed83b7edd0a1431` and Xray at `15494e07126ff81ca9fbd898aabfeabb9690aa4e`. The three native patches applied to that exact Xray checkout with zero fuzz. The updated VLESS patch accepts saved single-server, single-user VLESS configurations using `vnext` and applies the current encryption and flow checks. It preserves the independent Trojan policy and upstream XDrive validation. The edition ancestry includes the reset lease and stale-write guards, subscription expiry and retirement work, independent artwork and vaults, and AliMTP's daemon-owned Smart Connect and widget.
 
-[Android CI at the P77 source commits](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46868212591)  
-[Dual-ARM APK packaging and signing checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46868216120)
+[Android CI at the P77 source commits](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46869780194)  
+[Dual-ARM APK packaging and signing checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46869784480)
 
 **Not run** — physical-device or emulator acceptance of VPN start, stop, sleep/network recovery, QR and widget interactions, and expiry retirement. The execution workspace has neither a connected Android device nor a KVM-backed emulator. The packaging job uses per-run test signatures for clean-install acceptance. In-place upgrades require the original compatible signing keys.
 
