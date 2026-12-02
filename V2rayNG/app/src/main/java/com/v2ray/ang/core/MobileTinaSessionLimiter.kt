@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.receiver.MobileTinaSessionLimitReceiver
 
 object MobileTinaSessionLimiter {
