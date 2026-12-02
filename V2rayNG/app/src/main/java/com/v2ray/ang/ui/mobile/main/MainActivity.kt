@@ -52,11 +52,14 @@ import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.ui.tv.main.TvMainActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import com.v2ray.ang.util.readBytesLimited
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SMART_CONNECT_TEST_TIMEOUT_MS = 60_000L
@@ -346,12 +349,18 @@ open class MainActivity : HelperBaseComponentActivity() {
     private fun importConfigLocal() {
         launchFileChooser { uri ->
             if (uri == null) return@launchFileChooser
-            try {
-                contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                    mainViewModel.onAction(MainAction.ImportBatchConfig(reader.readText()))
+            lifecycleScope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { it.readBytesLimited(8 * 1024 * 1024).toString(Charsets.UTF_8) }
+                    } ?: return@launch
+                    mainViewModel.onAction(MainAction.ImportBatchConfig(text))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    LogUtil.w(AppConfig.TAG, "Local import failed: " + e.javaClass.simpleName)
+                    toast(R.string.toast_failure)
                 }
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to read content from URI", e)
             }
         }
     }
