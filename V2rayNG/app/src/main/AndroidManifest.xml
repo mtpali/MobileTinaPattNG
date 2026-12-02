@@ -292,19 +292,6 @@
         </service>
 
         <receiver
-            android:name=".receiver.WidgetProvider"
-            android:exported="false"
-            android:process=":daemon">
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/app_widget_provider" />
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="${applicationId}.action.widget.click" />
-                <action android:name="${applicationId}.action.activity" />
-            </intent-filter>
-        </receiver>
-        <receiver
             android:name=".receiver.MobileTinaSessionLimitReceiver"
             android:enabled="true"
             android:exported="false" />
