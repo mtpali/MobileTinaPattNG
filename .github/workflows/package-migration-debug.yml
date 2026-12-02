@@ -24,11 +24,11 @@ jobs:
           - edition: mobiletina
             product: MobileTina
             package: com.v2ray.mobiletina
-            sha: a5009ada794fea0354ed6171d4317d6a099db4e8
+            sha: 869c4f7189e9c32d6afa785480194d1bb6f2a18a
           - edition: alimtp
             product: AliMTP
             package: com.v2ray.alimtp
-            sha: af4dd6fbdf6ed6b93776c38e5e828f43fca24951
+            sha: 37a32b5fe4906b7832f010a36c77d85a44ce7cd2
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
