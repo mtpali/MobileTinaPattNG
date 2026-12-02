@@ -1,0 +1,132 @@
+name: Package migration test APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/package-migration-debug.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migration-test-apks
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: mobiletina
+            product: MobileTina
+            package: com.v2ray.mobiletina
+            sha: 2d6c4bdcbeca2ef7f730b677924812faa8a1c086
+          - edition: alimtp
+            product: AliMTP
+            package: com.v2ray.alimtp
+            sha: f3ec9fbb78c02f66d8c0e99224ce1f023454431f
+    env:
+      PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          cmdline-tools-version: '14742923'
+          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+      - name: Install pinned NDK
+        run: |
+          sdkmanager --install 'ndk;30.0.16248370'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Build and verify the patched Xray AAR
+        run: |
+          set -euo pipefail
+          mobile_version="$(awk '$1 == "golang.org/x/mobile" {print $2; exit}' AndroidLibXrayLite/go.mod)"
+          test -n "$mobile_version"
+          go install "golang.org/x/mobile/cmd/gomobile@$mobile_version"
+          go install "golang.org/x/mobile/cmd/gobind@$mobile_version"
+          gomobile init
+          bash scripts/build-amnezia-libv2ray.sh V2rayNG/app/libs/libv2ray.aar
+          python3 scripts/verify-vless-compat.py verify V2rayNG/app/libs/libv2ray.aar
+      - name: Build and stage HEV, Aether, Psiphon and lyrebird
+        run: |
+          set -euo pipefail
+          bash compile-hevtun.sh
+          bash compile-aether.sh
+          bash compile-psiphon.sh
+          bash compile-pt.sh
+          for directory in libs libs-aether libs-psiphon libs-pt; do
+            cp -r "$directory/." V2rayNG/app/libs/
+          done
+      - name: Stage network assets
+        run: |
+          bash scripts/prepare-geo-assets.sh
+          bash fetch-psiphon-servers.sh
+
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Run unit suites and assemble both distributions
+        working-directory: V2rayNG
+        run: |
+          chmod +x gradlew
+          ./gradlew -PFAT_APK_ABIS='arm64-v8a;armeabi-v7a' \
+            :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest \
+            :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
+
+      - name: Verify native payload, app identity and debug signatures
+        env:
+          PRODUCT: ${{ matrix.product }}
+          APPLICATION_ID: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          sdk_tools="$ANDROID_HOME/build-tools/37.0.0"
+          mkdir -p test-apks
+          for distribution in playstore fdroid; do
+            shopt -s nullglob
+            files=(V2rayNG/app/build/outputs/apk/"$distribution"/debug/*.apk)
+            test "${#files[@]}" -eq 1
+            apk="${files[0]}"
+            output="test-apks/$PRODUCT-$distribution-2.4.3-debug-arm.apk"
+            cp "$apk" "$output"
+            python3 scripts/verify-packaged-native.py V2rayNG/app/libs/libv2ray.aar \
+                "$output" "test-apks/$distribution-native.json"
+            expected="$APPLICATION_ID"
+            if [[ "$distribution" == fdroid ]]; then expected="$expected.fdroid"; fi
+            "$sdk_tools/aapt2" dump badging "$output" > "test-apks/$distribution-badging.txt"
+            grep -F "package: name='$expected'" "test-apks/$distribution-badging.txt"
+            grep -Fx "sdkVersion:'29'" "test-apks/$distribution-badging.txt"
+            "$sdk_tools/apksigner" verify --verbose --print-certs "$output" > "test-apks/$distribution-signing.txt"
+          done
+          git rev-parse HEAD > test-apks/source-commit.txt
+          (cd test-apks && sha256sum -- *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.product }}-2.4.3-ARM-test-APKs
+          path: |
+            test-apks/
+            build/native-tests/
+          if-no-files-found: error
+          retention-days: 14
