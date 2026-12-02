@@ -1,10 +1,13 @@
 package com.v2ray.ang.ui
 
-import com.v2ray.ang.BuildConfig
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+
+// The bundled records were sealed under the original package value. Android's installed
+// identity and certificate are checked independently by MobileTinaIntegrityGuard.
+internal const val VAULT_SEALING_CONTEXT = "com.v2ray.mobiletina"
 
 /** Runtime-only vault for the subscription brand label. */
 internal object w {
@@ -28,7 +31,7 @@ internal object w {
                     ((i * 37 + 0xa7) and 0xff)
                 ).toByte()
         }
-        val appId = BuildConfig.APPLICATION_ID.removeSuffix(".fdroid").toByteArray(Charsets.UTF_8)
+        val appId = VAULT_SEALING_CONTEXT.toByteArray(Charsets.UTF_8)
         val prk = try {
             Mac.getInstance("HmacSHA256").run {
                 init(SecretKeySpec(seed, "HmacSHA256"))

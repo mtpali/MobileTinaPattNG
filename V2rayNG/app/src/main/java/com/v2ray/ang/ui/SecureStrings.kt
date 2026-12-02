@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui
 
-import com.v2ray.ang.BuildConfig
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -63,7 +62,7 @@ internal object q {
                     ((i * 29 + slot * 17 + 0xa5) and 0xff)
                 ).toByte()
         }
-        val appId = BuildConfig.APPLICATION_ID.removeSuffix(".fdroid").toByteArray(Charsets.UTF_8)
+        val appId = VAULT_SEALING_CONTEXT.toByteArray(Charsets.UTF_8)
         val key = try {
             val mac = Mac.getInstance("HmacSHA256")
             mac.init(SecretKeySpec(seed, "HmacSHA256"))
