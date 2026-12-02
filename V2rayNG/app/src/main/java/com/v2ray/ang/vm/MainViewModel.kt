@@ -36,6 +36,7 @@ import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import com.v2ray.ang.ui.mobile.main.component.aetherProtocolLabels
 import com.v2ray.ang.ui.mobile.main.component.buildServerRowUiModel
 import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.QRCodeDecoder
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -158,6 +159,7 @@ class MainViewModel(
     private var setupGroupJob: Job? = null
     private var preloadJob: Job? = null
     private var selectedGroupLoadJob: Job? = null
+    private var subscriptionQrJob: Job? = null
     private var reloadJob: Job? = null
     private var testResultFlushJob: Job? = null
     private val pendingTestResults = linkedMapOf<String, Long>()
@@ -215,6 +217,7 @@ class MainViewModel(
                 toastSuccess(R.string.toast_services_success)
                 _uiState.update { it.copy(selectedGuid = getSelectServer()) }
                 updateRunningState(true)
+                updateSmartConnect(false, failed = false)
             }
 
             is MainServiceEvent.StateStartFailure -> {
@@ -226,12 +229,16 @@ class MainViewModel(
                     toastError(R.string.toast_services_failure)
                 }
                 updateRunningState(false)
+                updateSmartConnect(false, failed = true)
             }
 
             is MainServiceEvent.StateConnecting ->
                 _uiState.update { it.copy(status = MainStatus.Connecting(event.message)) }
 
-            MainServiceEvent.StateStopSuccess -> updateRunningState(false)
+            MainServiceEvent.StateStopSuccess -> {
+                updateRunningState(false)
+                updateSmartConnect(false)
+            }
             is MainServiceEvent.MeasureDelayResult -> {
                 // PattNG: the delay, then the IP lookup, of this request only; a late reply to an older one changes nothing.
                 if (!uiState.value.isRunning || !testRequests.answerCurrent(event.requestId)) return
@@ -401,11 +408,13 @@ class MainViewModel(
                 if (it.moveRefusal == action.refusal) it.copy(moveRefusal = null) else it
             }
             is MainAction.ShareQRCode -> {
+                subscriptionQrJob?.cancel()
                 val bitmap = share2QRCode(action.guid)
                 _uiState.update { it.copy(shareQRCodeBitmap = bitmap) }
             }
 
             MainAction.DismissQRCodeDialog -> {
+                subscriptionQrJob?.cancel()
                 _uiState.update { it.copy(shareQRCodeBitmap = null) }
             }
 
@@ -853,10 +862,27 @@ class MainViewModel(
         subs.forEach { sortByTestResultsForSub(it) }
     }
 
+    internal fun shareSubscriptionHeaderQr(id: String) {
+        if (id.isBlank() || id == AppConfig.DEFAULT_SUBSCRIPTION_ID || _uiState.value.selectedGroupId != id) return
+        subscriptionQrJob?.cancel()
+        subscriptionQrJob = viewModelScope.launch {
+            val url = withContext(ioDispatcher) { subscriptionQrUrl(id) } ?: return@launch
+            val bitmap = withContext(defaultDispatcher) { QRCodeDecoder.createQRCode(url) } ?: return@launch
+            val stillAllowed = withContext(ioDispatcher) { subscriptionQrUrl(id) == url }
+            if (stillAllowed && _uiState.value.selectedGroupId == id) {
+                _uiState.update { it.copy(shareQRCodeBitmap = bitmap) }
+            }
+        }
+    }
+
+    private fun subscriptionQrUrl(id: String) =
+        decodeSubscription(id)?.takeIf(ProfileActionPolicy::allows)?.url?.takeIf(String::isNotBlank)
+
     fun subscriptionIdChanged(id: String) {
         if (_uiState.value.groups.none { it.id == id }) return
         mutableServerGroupState(id)
         if (uiState.value.selectedGroupId != id) {
+            subscriptionQrJob?.cancel()
             setSelectedSubscriptionId(id)
             _uiState.update { it.copy(selectedGroupId = id) }
         }
@@ -1131,6 +1157,15 @@ class MainViewModel(
     private fun consumeLocateTarget(target: LocateTarget) {
         _uiState.update { state ->
             if (state.locateTarget == target) state.copy(locateTarget = null) else state
+        }
+    }
+
+    internal fun updateSmartConnect(pending: Boolean, failed: Boolean? = null) {
+        _uiState.update { state ->
+            state.copy(
+                smartConnecting = pending,
+                connectionFailed = failed ?: if (pending) false else state.connectionFailed,
+            )
         }
     }
 

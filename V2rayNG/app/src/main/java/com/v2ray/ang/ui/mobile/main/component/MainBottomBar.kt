@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -53,7 +52,7 @@ import com.v2ray.ang.ui.mobile.compose.colorFabInactiveLight
 import com.v2ray.ang.ui.mobile.main.MainAction
 import kotlinx.coroutines.launch
 
-private val KNOB_SIZE = 56.dp
+private val KNOB_SIZE = 92.dp
 private val BAR_MAX_WIDTH = 480.dp
 private const val TEXT_MAX_SP = 14f
 private const val TEXT_MIN_SP = 10f
@@ -117,7 +116,7 @@ fun MainBottomBar(
                         .shadow(elevation = 3.dp, shape = CircleShape)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = { onAction(MainAction.TestCurrentServer) })
+                        .clickable(enabled = isRunning, onClick = { onAction(MainAction.TestCurrentServer) })
                 )
                 IconButton(
                     onClick = { onAction(MainAction.SmartConnect) },
@@ -126,11 +125,10 @@ fun MainBottomBar(
                         .padding(start = knobInset)
                         .size(KNOB_SIZE)
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_smart_connect),
+                    Image(
+                        painter = painterResource(R.drawable.auto),
                         contentDescription = stringResource(R.string.action_smart_connect),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides textLayoutDirection) {
@@ -188,15 +186,13 @@ fun MainBottomBar(
                     else if (isDarkTheme) colorFabInactiveDark
                     else colorFabInactiveLight
                 ) {
-                    Icon(
-                        painter = if (isRunning) painterResource(R.drawable.ic_stop_24dp)
-                        else painterResource(R.drawable.ic_play_24dp),
+                    Image(
+                        painter = painterResource(if (isRunning) R.drawable.fab else R.drawable.stop),
                         contentDescription = stringResource(
                             if (isRunning) R.string.acc_stop else R.string.acc_start
                         ),
-                        tint = Color.White,
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(KNOB_SIZE)
                             .graphicsLayer { rotationZ = rotationAnim.value }
                     )
                 }
