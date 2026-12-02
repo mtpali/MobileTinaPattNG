@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - edition: mobiletina
-            sha: 2fee0c8a1d02107adfcb46eb0513e770ca8473b2
+            sha: 83eaf9aff0a7045d95f27d71d3bd3b460363dbd2
           - edition: alimtp
-            sha: 435c1017b6886bfd05da34a9ce4044448972e41e
+            sha: da9148b9e6dd0dc392f8bc3de856742a29dac9ec
     steps:
       - uses: actions/checkout@v7
         with:
