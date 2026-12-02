@@ -21,6 +21,22 @@ Two independent Android editions under development on PattNG 2.4.4-P78. **Work i
 
 The draft reviews compare each independent edition against the same immutable baseline. Do not merge either into the baseline.
 
+## P78 phone UI and dual-ARM package
+
+The phone launcher now follows the original MobileTinaVPN layouts at [MobileTina 6e035a2a](https://github.com/mtpali/MobileTinaVPN/commit/6e035a2a8401f9529abb502558cb28e34b5748e1) and [AliMTP b3e9debe](https://github.com/mtpali/MobileTinaVPN/commit/b3e9debe05a63fb6cb242d4fab440de9cb0985f0). The two mode tabs, scrollable Auto panel, 92 dp Manual control and dock, original font, blue/OLED theme, and edition-specific drawer artwork now use the existing P78 service and storage state. Server management uses the legacy Edit / Share / Delete flow, retains protected-source checks, and starts single-profile Real Delay when the VPN is off. The subscription card shows the remaining time or ending state. The first-use notice precedes the camera and VPN permission flows, and the About page reads its edition's brand links from the vault.
+
+| Edition | Source | APK target |
+|---|---|---|
+| MobileTina | [cfea2fcc](https://github.com/mtpali/MobileTinaPattNG/commit/cfea2fcc6ddca10bb48fe403316508b9325fe509) | arm64-v8a and armeabi-v7a |
+| AliMTP | [76a83647](https://github.com/mtpali/MobileTinaPattNG/commit/76a83647457065e5a2710aa5697a253dc2cdaaae) | arm64-v8a and armeabi-v7a |
+
+The default Gradle build produces one APK carrying both ARM architectures per distribution. The packaging gate verifies the native libraries inside that same file and uploads one standalone Play Store test APK for each edition.
+
+- [Android regression and lint checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46923262506)
+- [Standalone APKs and package verification](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46923337406)
+
+**Not run** — visual, permission, touch, VPN and widget acceptance on a phone or emulator. APKs from this workflow are signed for clean-install testing. The original compatible signing keys are needed for updates to installed releases.
+
 ## PattNG 2.4.4-P78 checkpoint
 
 Both editions now use the official [PattNG 2.4.4-P78 release](https://github.com/patterniha/PattNG/releases/tag/2.4.4-P78) at `79e2b783a692e8926a2060bfa4e1dafcf11cbfba`. The four upstream paths updated the AndroidLibXrayLite revision, version metadata, Gradle wrapper and Android Gradle Plugin. The edition branches carry forward their validated P77 source history and app IDs.
