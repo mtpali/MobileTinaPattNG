@@ -2,9 +2,8 @@ package com.v2ray.ang.handler
 
 import android.os.SystemClock
 import android.util.Log
-import com.v2ray.ang.AppConfig
-import com.v2ray.ang.util.LogUtil
 import com.tencent.mmkv.MMKV
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionItem
