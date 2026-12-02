@@ -86,11 +86,14 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            val smart = smartPermissionPending
+            if (it.resultCode == RESULT_OK) startV2Ray()
+        }
+
+    private val requestSmartVpnPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            val pending = smartPermissionPending
             smartPermissionPending = false
-            if (it.resultCode == RESULT_OK) {
-                if (smart) handleSmartConnect() else startV2Ray()
-            }
+            if (pending && it.resultCode == RESULT_OK) handleSmartConnect()
         }
 
     private val profileEditorLauncher =
@@ -165,6 +168,11 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun handleMainAction(action: MainAction) {
         when (action) {
+            MainAction.TestAllServers, MainAction.TestRealAllServers, MainAction.CancelTesting,
+            MainAction.Exit, MainAction.RestartService, is MainAction.SelectGroup, is MainAction.SelectServer -> cancelSmartConnect()
+            else -> Unit
+        }
+        when (action) {
             MainAction.ToggleService -> handleFabAction()
             MainAction.SmartConnect -> handleSmartConnect()
             MainAction.TestCurrentServer -> handleLayoutTestClick()
@@ -210,28 +218,35 @@ open class MainActivity : HelperBaseComponentActivity() {
         settingsActivityLauncher.launch(intent)
     }
 
+    private fun cancelSmartConnect() {
+        smartPermissionPending = false
+        if (smartConnectJob?.isActive == true) {
+            smartConnectJob?.cancel()
+            mainViewModel.cancelAllPing()
+        }
+        smartConnectJob = null
+    }
+
     private fun handleSmartConnect() {
         if (mainViewModel.uiState.value.isRunning) {
             handleFabAction()
             return
         }
         if (smartConnectJob?.isActive == true || smartPermissionPending) {
-            smartPermissionPending = false
-            smartConnectJob?.cancel()
-            smartConnectJob = null
-            mainViewModel.cancelAllPing()
+            cancelSmartConnect()
             return
         }
         if (SettingsManager.isVpnMode()) {
             val permission = VpnService.prepare(this)
             if (permission != null) {
                 smartPermissionPending = true
-                requestVpnPermission.launch(permission)
+                requestSmartVpnPermission.launch(permission)
                 return
             }
         }
         smartConnectJob = lifecycleScope.launch {
             try {
+                val group = mainViewModel.uiState.value.selectedGroupId
                 val runtime = object : SmartConnectRunner.Runtime {
                     override suspend fun servers(): List<String> {
                         mainViewModel.awaitInitialProfilePage()
@@ -244,6 +259,7 @@ open class MainActivity : HelperBaseComponentActivity() {
                     override suspend fun results(servers: List<String>) = mainViewModel.smartProbeResults()
                     override fun cancelProbe() = mainViewModel.cancelAllPing()
                     override suspend fun startSelected(guid: String) {
+                        check(mainViewModel.uiState.value.selectedGroupId == group && guid in mainViewModel.smartServerGuids())
                         mainViewModel.updateSelectedGuid(guid)
                         startV2Ray()
                     }
@@ -266,10 +282,12 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleFabAction() {
-        if (smartConnectJob?.isActive == true) {
-            smartConnectJob?.cancel()
-            mainViewModel.cancelAllPing()
-            if (!mainViewModel.uiState.value.isRunning) return
+        if (smartConnectJob?.isActive == true || smartPermissionPending) {
+            cancelSmartConnect()
+            if (!mainViewModel.uiState.value.isRunning) {
+                LauncherManager.stopService(this)
+                return
+            }
         }
         if (mainViewModel.uiState.value.isRunning) {
             LauncherManager.stopService(this)
