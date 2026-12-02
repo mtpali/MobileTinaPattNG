@@ -32,8 +32,10 @@ Both editions now use the official [PattNG 2.4.4-P78 release](https://github.com
 
 P78 pins AndroidLibXrayLite at `21404f2ab5732072b6fde1607366e82a050dadf4`, Gradle at 9.9.3 and AGP at 9.5.2. The wrapper uses the same Xray replacement source as P77, so the three native patches for AmneziaWG, recovery and VLESS carry forward. The APK version code is 764.
 
-- [P78 Android regression and lint checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46871958913)
+- [Passed P78 Android regression and lint checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46871958913)
 - [P78 Android ARM APK packaging and signing checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46871963288)
+
+Both edition jobs passed the native compatibility checks, Play Store and F-Droid unit tests, and lint checks. Each verified 16 VLESS test entries and both ARM ABIs.
 
 The packaging workflow creates APKs with test signatures for clean-install testing. In-place upgrades require the original compatible signing keys. Device acceptance remains pending.
 
