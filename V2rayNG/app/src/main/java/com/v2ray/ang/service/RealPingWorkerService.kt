@@ -55,6 +55,7 @@ class RealPingWorkerService(
     private val context: Context,
     private val guids: List<String>,
     private val onlyTcp: Boolean = false,
+    private val smartProbe: Boolean = false,
     private val onEvent: (RealPingEvent) -> Unit = {}
 ) {
     private val job = SupervisorJob()
@@ -63,7 +64,7 @@ class RealPingWorkerService(
         context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true,
         Build.VERSION.SDK_INT,
     )
-    private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
+    private val dispatcher = Executors.newFixedThreadPool(if (smartProbe) concurrency.coerceAtMost(8) else if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
     // Names the measurements of this batch in the native core, so that cancel() ends them and no other batch's

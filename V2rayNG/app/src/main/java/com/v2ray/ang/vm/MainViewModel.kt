@@ -163,6 +163,13 @@ class MainViewModel(
     private val pendingTestResults = linkedMapOf<String, Long>()
 
     private val testRequests = MainTestRequests()
+    private var smartBatchId: Long? = null
+    private var smartBatchAcknowledged = false
+    private val smartResults = linkedMapOf<String, Long>()
+
+    internal fun smartProbeStarted(batch: Long): Boolean = smartBatchId == batch && smartBatchAcknowledged
+    internal fun smartProbeResults(): Map<String, Long> = smartResults.toMap()
+    internal fun smartServerGuids(): List<String> = currentServers().map { it.guid }
     private var bulkTestJob: Job? = null
 
     private val initialPageReady = CompletableDeferred<Unit>()
@@ -229,12 +236,16 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureConfigSuccess -> {
                 val request = testRequests.bulk?.takeIf { it.id == event.requestId } ?: return
+                if (smartBatchId != null && smartBatchAcknowledged) smartResults[event.result.guid] = event.result.delayMillis
                 queueTestResult(event.result, request)
             }
 
             is MainServiceEvent.MeasureConfigNotify -> {
                 if (event.requestId == testRequests.bulk?.id) {
-                    _uiState.update { it.copy(status = MainStatus.TestProgress(event.progress)) }
+                    val batch = smartBatchId
+                    if (batch != null && event.progress == TestServiceMessage.SMART_BATCH_STARTED_PREFIX + batch) {
+                        smartBatchAcknowledged = true
+                    } else _uiState.update { it.copy(status = MainStatus.TestProgress(event.progress)) }
                 }
             }
 
@@ -993,6 +1004,9 @@ class MainViewModel(
 
     // ---------- Testing ----------
     fun cancelAllPing() {
+        smartBatchId = null
+        smartBatchAcknowledged = false
+        smartResults.clear()
         bulkTestJob?.cancel()
         bulkTestJob = null
         testRequests.cancelBulk()
@@ -1012,14 +1026,15 @@ class MainViewModel(
         }
     }
 
-    fun testAllRealPing(onlyTcp: Boolean = false) {
+    fun testAllRealPing(onlyTcp: Boolean = false, smartBatch: Long? = null, smartGuids: List<String>? = null) {
         cancelAllPing()
         val groupId = uiState.value.selectedGroupId
         val servers = currentServers()
         if (servers.isEmpty()) {
             return
         }
-        val serverGuids = servers.map { it.guid }
+        val serverGuids = smartGuids ?: servers.map { it.guid }
+        smartBatchId = smartBatch
         mutableServerGroupState(groupId).update { current ->
             current.copy(
                 servers = current.servers.map { server ->
@@ -1036,8 +1051,9 @@ class MainViewModel(
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
             subscriptionId = groupId,
-            serverGuids = if (uiState.value.searchQuery.isNotEmpty()) serverGuids else emptyList(),
-            onlyTcp = onlyTcp
+            serverGuids = if (smartBatch != null || uiState.value.searchQuery.isNotEmpty()) serverGuids else emptyList(),
+            onlyTcp = onlyTcp,
+            smartBatchId = smartBatch
         )
         _uiState.update {
             it.copy(

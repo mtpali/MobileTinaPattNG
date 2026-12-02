@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.core.SmartConnectRunner
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
@@ -57,16 +59,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-
-private const val SMART_CONNECT_TEST_TIMEOUT_MS = 60_000L
-private const val SMART_CONNECT_RETRY_DELAY_MS = 800L
 
 open class MainActivity : HelperBaseComponentActivity() {
     private var smartConnectJob: Job? = null
+    private var smartPermissionPending = false
 
     /** PattNG: whether this screen hands over to the TV screen, see [televisionDestination]. */
     private var forwardingToTv = false
@@ -88,7 +86,11 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) startV2Ray()
+            val smart = smartPermissionPending
+            smartPermissionPending = false
+            if (it.resultCode == RESULT_OK) {
+                if (smart) handleSmartConnect() else startV2Ray()
+            }
         }
 
     private val profileEditorLauncher =
@@ -213,71 +215,62 @@ open class MainActivity : HelperBaseComponentActivity() {
             handleFabAction()
             return
         }
-        if (smartConnectJob?.isActive == true) {
+        if (smartConnectJob?.isActive == true || smartPermissionPending) {
+            smartPermissionPending = false
             smartConnectJob?.cancel()
             smartConnectJob = null
-            mainViewModel.onAction(MainAction.CancelTesting)
+            mainViewModel.cancelAllPing()
             return
         }
-
+        if (SettingsManager.isVpnMode()) {
+            val permission = VpnService.prepare(this)
+            if (permission != null) {
+                smartPermissionPending = true
+                requestVpnPermission.launch(permission)
+                return
+            }
+        }
         smartConnectJob = lifecycleScope.launch {
             try {
-                mainViewModel.awaitInitialProfilePage()
-                val groupId = mainViewModel.uiState.value.selectedGroupId
-                var servers = mainViewModel.serversForGroup(groupId).value
-                if (servers.isEmpty()) {
-                    mainViewModel.onAction(MainAction.RefreshGroups)
-                    delay(250L)
-                    servers = mainViewModel.serversForGroup(groupId).value
-                }
-                if (servers.isEmpty()) {
-                    toast(R.string.title_file_chooser)
-                    return@launch
-                }
-
-                if (servers.size == 1) {
-                    mainViewModel.updateSelectedGuid(servers.first().guid)
-                    requestServiceStart()
-                    return@launch
-                }
-
-                for (attempt in 0..1) {
-                    mainViewModel.onAction(MainAction.TestRealAllServers)
-                    val finished = withTimeoutOrNull(SMART_CONNECT_TEST_TIMEOUT_MS) {
-                        mainViewModel.uiState.first { !it.isTesting }
-                    } != null
-                    if (!finished) {
-                        mainViewModel.onAction(MainAction.CancelTesting)
-                        toast(R.string.toast_failure)
-                        return@launch
+                val runtime = object : SmartConnectRunner.Runtime {
+                    override suspend fun servers(): List<String> {
+                        mainViewModel.awaitInitialProfilePage()
+                        return mainViewModel.smartServerGuids()
                     }
-
-                    servers = mainViewModel.serversForGroup(groupId).value
-                    val bestGuid = SmartConnectPolicy.bestServer(
-                        servers.map { it.guid to it.testDelayMillis }
-                    )
-                    if (bestGuid != null) {
-                        mainViewModel.updateSelectedGuid(bestGuid)
-                        requestServiceStart()
-                        return@launch
+                    override fun startProbe(batchId: Long, servers: List<String>) {
+                        mainViewModel.testAllRealPing(smartBatch = batchId, smartGuids = servers)
                     }
-
-                    if (attempt == 0) {
-                        mainViewModel.onAction(MainAction.CancelTesting)
-                        delay(SMART_CONNECT_RETRY_DELAY_MS)
+                    override fun probeStarted(batchId: Long) = mainViewModel.smartProbeStarted(batchId)
+                    override suspend fun results(servers: List<String>) = mainViewModel.smartProbeResults()
+                    override fun cancelProbe() = mainViewModel.cancelAllPing()
+                    override suspend fun startSelected(guid: String) {
+                        mainViewModel.updateSelectedGuid(guid)
+                        startV2Ray()
                     }
+                    override fun isRunning() = mainViewModel.uiState.value.isRunning
+                    override fun now() = SystemClock.elapsedRealtime()
+                    override suspend fun pause(millis: Long) = delay(millis)
                 }
-                toast(R.string.toast_failure)
+                when (SmartConnectRunner(runtime).run(SystemClock.elapsedRealtime())) {
+                    SmartConnectRunner.Result.CONNECTED -> Unit
+                    SmartConnectRunner.Result.NO_SERVERS -> toast(R.string.title_file_chooser)
+                    else -> toast(R.string.toast_failure)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                LogUtil.e(AppConfig.TAG, "Smart Connect failed", error)
+                LogUtil.w(AppConfig.TAG, "Smart Connect failed: " + error.javaClass.simpleName)
                 toast(R.string.toast_failure)
             }
         }
     }
 
     private fun handleFabAction() {
+        if (smartConnectJob?.isActive == true) {
+            smartConnectJob?.cancel()
+            mainViewModel.cancelAllPing()
+            if (!mainViewModel.uiState.value.isRunning) return
+        }
         if (mainViewModel.uiState.value.isRunning) {
             LauncherManager.stopService(this)
             // A service whose process died takes no stop and answers nothing; asking for its state right

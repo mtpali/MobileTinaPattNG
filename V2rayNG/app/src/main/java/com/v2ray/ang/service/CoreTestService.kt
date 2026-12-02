@@ -74,7 +74,6 @@ class CoreTestService : Service() {
         when (message.key) {
             AppConfig.MSG_MEASURE_CONFIG_START -> {
                 try {
-                    // Enter foreground before potentially slow JNI initialization on older phones.
                     CoreNativeManager.initCoreEnv(this)
                     handleMeasureStart(message, startId, requestId)
                 } catch (e: Exception) {
@@ -114,6 +113,7 @@ class CoreTestService : Service() {
                 context = this,
                 guids = guidsList,
                 onlyTcp = message.onlyTcp,
+                smartProbe = message.smartBatchId != null,
                 onEvent = { event ->
                     mainHandler.post {
                         if (activeWorkers.containsKey(worker)) {
@@ -123,6 +123,10 @@ class CoreTestService : Service() {
                 }
             )
             activeWorkers[worker] = requestId
+            message.smartBatchId?.let { batch ->
+                MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_NOTIFY,
+                    TestServiceMessage.SMART_BATCH_STARTED_PREFIX + batch, requestId)
+            }
             worker.start()
         } else {
             MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
@@ -149,7 +153,7 @@ class CoreTestService : Service() {
             }
 
             is RealPingEvent.Finish -> {
-                if (message.subscriptionId.isNotEmpty()) {
+                if (message.smartBatchId == null && message.subscriptionId.isNotEmpty()) {
                     if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
                         AngConfigManager.removeInvalidServer(message.subscriptionId)
                     }
