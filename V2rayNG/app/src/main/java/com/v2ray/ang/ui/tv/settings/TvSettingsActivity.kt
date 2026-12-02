@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.tv.settings
 
-import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,33 +30,20 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.tv.compose.TvIconButton
 import com.v2ray.ang.ui.tv.compose.requestFocusWhenReady
 import com.v2ray.ang.vm.SettingsViewModel
-import kotlinx.coroutines.launch
 
 class TvSettingsActivity : BaseComponentActivity() {
     private val viewModel: SettingsViewModel by viewModels()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                viewModel.refreshSystemVpnSettingsAvailability()
-            }
-        }
-    }
-
     @Composable
     override fun ScreenContent() {
         val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-        val systemVpnSettingsAvailable by viewModel.systemVpnSettingsAvailable.collectAsStateWithLifecycle()
+
         val back = remember { FocusRequester() }
         val focusedSetting = rememberSaveable { mutableStateOf<Int?>(null) }
         val restoreKey = remember { focusedSetting.value }
@@ -82,11 +68,7 @@ class TvSettingsActivity : BaseComponentActivity() {
         ) { innerPadding ->
             Column(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
                 .padding(horizontal = 48.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                rows.TvSettingsForm(
-                    viewModel, systemVpnSettingsAvailable,
-                    onModeHelpClicked = { viewModel.openModeHelp(this@TvSettingsActivity) },
-                    onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this@TvSettingsActivity) }
-                )
+                rows.TvSettingsForm(viewModel)
             }
         }
         LaunchedEffect(restoreKey) { requestFocusWhenReady(rows.focusTarget(restoreKey) ?: back, back) }

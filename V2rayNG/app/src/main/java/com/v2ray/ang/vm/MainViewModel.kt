@@ -173,7 +173,10 @@ class MainViewModel(
     internal fun smartProbeStarted(batch: Long): Boolean = smartBatchId == batch && smartBatchAcknowledged
     internal fun smartProbeResults(): Map<String, Long> = smartResults.toMap()
     internal fun cancelSmartProbe(batch: Long) {
-        if (smartBatchId == batch) cancelAllPing()
+        if (smartBatchId != batch) return
+        val groupId = testRequests.bulk?.groupId ?: uiState.value.selectedGroupId
+        cancelAllPing()
+        reloadAllGroups(listOf(groupId))
     }
     internal fun smartServerGuids(): List<String> = currentServers().map { it.guid }
     private var bulkTestJob: Job? = null
@@ -215,10 +218,15 @@ class MainViewModel(
             }
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
+                val measureOnConnect = uiState.value.status == MainStatus.Connecting(getString(R.string.action_smart_connect))
                 toastSuccess(R.string.toast_services_success)
                 _uiState.update { it.copy(selectedGuid = getSelectServer()) }
                 updateRunningState(true)
                 updateSmartConnect(false, failed = false)
+                // A single server can connect without a selection probe. Measure it after startup.
+                if (measureOnConnect) measureConnectedServerIfNeeded()
+                // The foreground daemon owns the probe request and persists its results.
+                reloadAllGroups(listOf(uiState.value.selectedGroupId))
             }
 
             is MainServiceEvent.StateStartFailure -> {
@@ -625,7 +633,7 @@ class MainViewModel(
                     val usage = subscription.usageInfoForDisplay()
                     GroupMapItem(
                         id = entry.guid,
-                        remarks = if (protected) w.a() else subscription.remarks,
+                        remarks = if (protected || subscription.remarks == "import sub") w.a() else subscription.remarks,
                         usageInfo = if (protected) usage?.copy(title = null) else usage,
                     )
                 }
@@ -646,6 +654,7 @@ class MainViewModel(
 
                 if (groups.isEmpty()) {
                     cacheMutex.withLock { groupDataCache.clear() }
+                    initialPageReady.complete(Unit)
                     return@launch
                 }
 
@@ -1083,17 +1092,19 @@ class MainViewModel(
         }
         val serverGuids = smartGuids ?: servers.map { it.guid }
         smartBatchId = smartBatch
-        mutableServerGroupState(groupId).update { current ->
-            current.copy(
-                servers = current.servers.map { server ->
-                    if (server.testDelayMillis == 0L) server
-                    else server.copy(testDelayMillis = 0L)
-                },
-                rows = current.rows.map { row ->
-                    if (row.testDelayMillis == 0L) row
-                    else row.copy(testDelayMillis = 0L)
-                }
-            )
+        if (smartBatch == null) {
+            mutableServerGroupState(groupId).update { current ->
+                current.copy(
+                    servers = current.servers.map { server ->
+                        if (server.testDelayMillis == 0L) server
+                        else server.copy(testDelayMillis = 0L)
+                    },
+                    rows = current.rows.map { row ->
+                        if (row.testDelayMillis == 0L) row
+                        else row.copy(testDelayMillis = 0L)
+                    }
+                )
+            }
         }
         val request = testRequests.beginBulk(groupId)
         val message = TestServiceMessage(
@@ -1111,20 +1122,22 @@ class MainViewModel(
         }
         bulkTestJob = viewModelScope.launch {
             try {
-            withContext(ioDispatcher) {
-                clearAllTestDelayResults(serverGuids)
-                val resetGuids = serverGuids.toHashSet()
-                cacheMutex.withLock {
-                    groupDataCache[groupId]?.let { cached ->
-                        groupDataCache[groupId] = cached.map { server ->
-                            if (server.guid !in resetGuids || server.testDelayMillis == 0L) server
-                            else server.copy(testDelayMillis = 0L)
+                if (smartBatch == null) {
+                    withContext(ioDispatcher) {
+                        clearAllTestDelayResults(serverGuids)
+                        val resetGuids = serverGuids.toHashSet()
+                        cacheMutex.withLock {
+                            groupDataCache[groupId]?.let { cached ->
+                                groupDataCache[groupId] = cached.map { server ->
+                                    if (server.guid !in resetGuids || server.testDelayMillis == 0L) server
+                                    else server.copy(testDelayMillis = 0L)
+                                }
+                            }
                         }
                     }
                 }
-            }
-            ensureActive()
-            sendMsg2TestService(message, request.id)
+                ensureActive()
+                sendMsg2TestService(message, request.id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1163,6 +1176,17 @@ class MainViewModel(
             } catch (error: Exception) {
                 LogUtil.w(AppConfig.TAG, "Selected server delay dispatch failed for $guid", error)
                 if (testRequests.completeBulk(request.id) != null) resetTestStatus()
+            }
+        }
+    }
+
+    private fun measureConnectedServerIfNeeded() {
+        val guid = uiState.value.selectedGuid ?: return
+        viewModelScope.launch {
+            val previous = withContext(ioDispatcher) { decodeAffiliationInfo(guid)?.testDelayMillis }
+            val state = uiState.value
+            if ((previous ?: 0L) <= 0L && state.isRunning && !state.isTesting && state.selectedGuid == guid) {
+                testCurrentServerRealPing()
             }
         }
     }

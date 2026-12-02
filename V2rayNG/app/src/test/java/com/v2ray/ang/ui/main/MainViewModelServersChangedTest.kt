@@ -74,6 +74,9 @@ class MainViewModelServersChangedTest {
         /** The request ids of the current-server tests asked for, in order. */
         val currentTests: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
+        val storedDelays = ConcurrentHashMap<String, Long>()
+        val probeStarted = CompletableDeferred<Unit>()
+
         private val asked = AtomicInteger(0)
         private val held = ConcurrentHashMap<Int, CountDownLatch>()
         private val entered = ConcurrentHashMap<Int, CompletableDeferred<Unit>>()
@@ -137,7 +140,8 @@ class MainViewModelServersChangedTest {
                 description = guid
             }
 
-        override fun decodeAffiliationInfo(guid: String): ServerAffiliationInfo? = null
+        override fun decodeAffiliationInfo(guid: String): ServerAffiliationInfo? =
+            storedDelays[guid]?.let { ServerAffiliationInfo(testDelayMillis = it) }
 
         override fun moveServer(groupId: String, fromGuid: String, toGuid: String): Boolean {
             val move = asked.getAndIncrement()
@@ -162,7 +166,9 @@ class MainViewModelServersChangedTest {
         override fun shareNonCustomConfigsToClipboard(guids: List<String>) = 0
         override fun share2QRCode(guid: String): Bitmap? = null
         override fun queryServiceState() = Unit
-        override fun sendMsg2TestService(msg: TestServiceMessage, requestId: String?) = Unit
+        override fun sendMsg2TestService(msg: TestServiceMessage, requestId: String?) {
+            if (msg.smartBatchId != null) probeStarted.complete(Unit)
+        }
         override fun cancelAllPing() = Unit
         override fun testCurrentServerRealPing(requestId: String) {
             currentTests += requestId
@@ -182,6 +188,27 @@ class MainViewModelServersChangedTest {
     @AfterEach
     fun resetMainDispatcher() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun cancellingSmartSelectionReloadsPersistedDelaysForTheServerRows() = runBlocking {
+        val source = FakeSource()
+        val viewModel = MainViewModel(mock<Application>(), SavedStateHandle(), source)
+        viewModel.awaitServers("a", "b")
+
+        viewModel.testAllRealPing(smartBatch = 1L, smartGuids = listOf("a", "b"))
+        withTimeout(5_000) { source.probeStarted.await() }
+        // The daemon writes the result before broadcasts queued for the UI are processed.
+        source.storedDelays["b"] = 146L
+        viewModel.cancelSmartProbe(1L)
+
+        val rows = withTimeout(5_000) {
+            viewModel.serverGroupState(SUB).first { state ->
+                state.rows.any { it.guid == "b" && it.testDelayMillis == 146L }
+            }.rows
+        }
+        assertEquals(146L, rows.single { it.guid == "b" }.testDelayMillis)
+        assertEquals(0L, rows.single { it.guid == "a" }.testDelayMillis)
     }
 
     @Test

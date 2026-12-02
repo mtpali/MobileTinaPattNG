@@ -19,7 +19,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.v2ray.alimtp"
+        applicationId = "com.pattng.alimtp"
         minSdk = 29
         targetSdk = 37
         versionCode = 764
