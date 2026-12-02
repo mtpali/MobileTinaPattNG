@@ -1,11 +1,10 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,14 +14,13 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,24 +31,29 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.ServersCache
+import com.v2ray.ang.handler.SubscriptionValidityLabel
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
-import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun MainScreen(
@@ -62,9 +65,31 @@ fun MainScreen(
     val groups = uiState.groups
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
-    val displayText = mainViewModel.formatStatus(uiState.status)
     val connecting = uiState.smartConnecting || uiState.status is MainStatus.Connecting
     val selectedGuid = uiState.selectedGuid
+    val currentServerFlow = remember(uiState.selectedGroupId, mainViewModel) {
+        mainViewModel.serversForGroup(uiState.selectedGroupId)
+    }
+    val currentServers by currentServerFlow.collectAsStateWithLifecycle()
+    val selectedFromGroup = currentServers.firstOrNull { it.guid == selectedGuid }
+    val savedSelection by produceState<ServersCache?>(
+        initialValue = null, selectedGuid, selectedFromGroup == null, uiState.isTesting
+    ) {
+        value = if (selectedFromGroup == null && selectedGuid != null) {
+            mainViewModel.readSelectedServerForDisplay(selectedGuid)
+        } else null
+    }
+    val selectedServer = selectedFromGroup ?: savedSelection?.takeIf { it.guid == selectedGuid }
+    val selectedServerName = selectedServer?.profile?.remarks.orEmpty()
+    val connectionDelay = (uiState.status as? MainStatus.ConnectionTest)?.result?.delayMillis
+    val shownDelay = connectionDelay ?: selectedServer?.testDelayMillis ?: 0L
+    val canTestPing = !connecting && !uiState.isTesting && (isRunning || selectedServer != null)
+    val pingText = when {
+        uiState.isTesting || connecting -> stringResource(R.string.connection_test_testing)
+        shownDelay < 0L -> stringResource(R.string.product_ping_failed)
+        shownDelay > 0L || connectionDelay == 0L -> stringResource(R.string.server_test_delay_value, shownDelay)
+        else -> stringResource(R.string.product_tap_for_ping)
+    }
     val doubleColumnDisplay = uiState.doubleColumnDisplay
     val confirmRemove = uiState.confirmRemove
     val shareQRCodeBitmap = uiState.shareQRCodeBitmap
@@ -81,7 +106,6 @@ fun MainScreen(
         }
     }
 
-    val isDarkTheme = LocalDarkTheme.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showSearch by rememberSaveable { mutableStateOf(false) }
@@ -93,7 +117,6 @@ fun MainScreen(
     var showRemoveConfirm by rememberSaveable(stateSaver = ServerDeleteTarget.Saver) {
         mutableStateOf<ServerDeleteTarget?>(null)
     }
-    var showDonate by rememberSaveable { mutableStateOf(false) }
     var showUpdateSubDialog by remember { mutableStateOf(false) }
 
     var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, Boolean>?>(null) }
@@ -152,8 +175,8 @@ fun MainScreen(
         showRemoveConfirm = showRemoveConfirm,
         onDismissRemove = { showRemoveConfirm = null },
         onConfirmRemove = { guid -> showRemoveConfirm = null; onAction(MainAction.RemoveServer(guid)) },
-        showDonate = showDonate,
-        onDismissDonate = { showDonate = false },
+        showDonate = false,
+        onDismissDonate = {},
         onCopyDonationAddress = { address -> onAction(MainAction.CopyDonationAddress(address)) },
         onOpenAuthorTelegram = { onAction(MainAction.OpenAuthorTelegram) }
     )
@@ -167,6 +190,7 @@ fun MainScreen(
             onDismiss = { shareTarget = null },
             onAction = onAction,
             onRemove = removeServer,
+            onOpenShareOptions = { shareTarget = Triple(guid, profile, false) },
         )
     }
     if (shareQRCodeBitmap != null) {
@@ -208,7 +232,6 @@ fun MainScreen(
                     },
                     onSearchToggle = { show: Boolean -> showSearch = show },
                     onMenuClick = { scope.launch { drawerState.open() } },
-                    onDonateClick = { showDonate = true },
                     onAction = onAction,
                     onMoreMenuAction = { action ->
                         when (action) {
@@ -232,41 +255,55 @@ fun MainScreen(
             val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
 
             Column(Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(onClick = { manualMode = !manualMode }) {
-                        Text(stringResource(if (manualMode) R.string.product_auto_mode else R.string.product_manual_mode))
+                ConnectionModeSelector(manualMode) { manualMode = it }
+                val modeGesture = Modifier.pointerInput(manualMode) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val threshold = 58.dp.toPx()
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.size != 1) break
+                            val pointer = event.changes.first()
+                            val movement = pointer.position - down.position
+                            if (abs(movement.x) >= threshold && abs(movement.x) > 1.2f * abs(movement.y)) {
+                                val toManual = movement.x > 0
+                                if (manualMode != toManual) {
+                                    pointer.consume()
+                                    manualMode = toManual
+                                }
+                                break
+                            }
+                        } while (pointer.pressed)
                     }
                 }
                 if (!manualMode) {
                     val selectedGroup = groups.firstOrNull { it.id == uiState.selectedGroupId }
-                    if (groups.size > 1) {
-                        GroupTabBar(
-                            groups = groups,
-                            selectedTabIndex = groups.indexOfFirst { it.id == uiState.selectedGroupId }.coerceAtLeast(0),
-                            mainViewModel = mainViewModel,
-                            onTabClick = { index ->
-                                val groupId = groups[index].id
-                                if (groupId != uiState.selectedGroupId) onAction(MainAction.SelectGroup(groupId))
-                            },
-                        )
-                    }
-                    selectedGroup?.usageInfo?.let { info ->
-                        SubscriptionInfoCard(
-                            info = info,
-                            fallbackTitle = selectedGroup.remarks,
-                            onOpenLink = { Utils.openUri(context, it) },
-                            onRefresh = { onAction(MainAction.UpdateGroupSubscription(selectedGroup.id)) },
-                        )
-                    }
+                    val usage = selectedGroup?.usageInfo
+                    val subscription by rememberSubscriptionCardModel(usage)
                     ProductAutoConnection(
                         isRunning = isRunning,
                         isConnecting = connecting,
                         hasFailed = uiState.connectionFailed,
-                        displayText = if (uiState.smartConnecting) stringResource(R.string.action_smart_connect) else displayText,
+                        subscriptionEnded = subscription?.validityLabel == SubscriptionValidityLabel.EXPIRED,
+                        selectedServerName = selectedServerName,
+                        pingText = pingText,
+                        canTestPing = canTestPing,
                         onToggle = { onAction(MainAction.SmartConnect) },
-                        modifier = Modifier.weight(1f).padding(bottom = innerPadding.calculateBottomPadding()),
-                    )
-                } else Box(Modifier.weight(1f)) {
+                        onTestPing = { onAction(MainAction.TestCurrentServer) },
+                        modifier = Modifier.weight(1f).then(modeGesture)
+                            .padding(bottom = innerPadding.calculateBottomPadding()),
+                    ) {
+                        if (selectedGroup != null && usage != null) {
+                            SubscriptionInfoCard(
+                                info = usage,
+                                fallbackTitle = selectedGroup.remarks,
+                                onOpenLink = { Utils.openUri(context, it) },
+                                onRefresh = { onAction(MainAction.UpdateGroupSubscription(selectedGroup.id)) },
+                                modifier = Modifier.padding(top = 26.dp),
+                            )
+                        }
+                    }
+                } else Box(Modifier.weight(1f).then(modeGesture)) {
                     if (groups.isNotEmpty()) {
                         Column(
                             modifier = Modifier
@@ -277,7 +314,9 @@ fun MainScreen(
                                     end = innerPadding.calculateEndPadding(layoutDirection)
                                 )
                         ) {
-                            if (groups.size > 1) {
+                            if (groups.size > 1 || groups.singleOrNull()?.id?.let {
+                                it.isNotEmpty() && it != AppConfig.DEFAULT_SUBSCRIPTION_ID
+                            } == true) {
                                 GroupTabBar(
                                     groups = groups,
                                     selectedTabIndex = pagerState.currentPage.coerceIn(0, groups.lastIndex),
@@ -342,9 +381,13 @@ fun MainScreen(
                         }
                     }
                     MainBottomBar(
-                        displayText = displayText,
+                        selectedServerName = selectedServerName,
+                        pingText = if (pingText == stringResource(R.string.product_tap_for_ping)) {
+                            stringResource(R.string.product_ping_unavailable)
+                        } else pingText,
                         isRunning = isRunning,
-                        isDarkTheme = isDarkTheme,
+                        isConnecting = connecting,
+                        canTestPing = canTestPing,
                         onAction = onAction,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

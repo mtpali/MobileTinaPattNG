@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.State
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -26,6 +27,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,14 +39,11 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.handler.SubscriptionInfoParser
-import com.v2ray.ang.util.Utils
 
 import com.v2ray.ang.handler.SubscriptionInfoUiModel
 import com.v2ray.ang.handler.SubscriptionValidityLabel
 import com.v2ray.ang.handler.buildSubscriptionInfoUiModel
 
-private const val EXPIRY_DATE_PATTERN = "yyyy-MM-dd"
-private const val CARD_ALPHA = 0.97f
 
 /**
  * Fixed box on top of a subscription group showing the account information published by the
@@ -58,42 +57,28 @@ internal fun SubscriptionInfoCard(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val model by produceState(
-        initialValue = buildSubscriptionInfoUiModel(info, System.currentTimeMillis()),
-        key1 = info,
-        key2 = lifecycle,
-    ) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                val current = buildSubscriptionInfoUiModel(info, System.currentTimeMillis())
-                value = current
-                val next = current.nextRefreshDelayMillis ?: break
-                delay(next)
-            }
-        }
-    }
+    val model by rememberSubscriptionCardModel(info)
+    val stats = model ?: return
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = MaterialTheme.shapes.medium,
-        // Almost opaque: the list scrolls underneath without showing through readably.
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = CARD_ALPHA),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(20.dp),
+        color = colorResource(R.color.mobiletina_subscription_card),
+        border = BorderStroke(1.dp, colorResource(R.color.mobiletina_subscription_stroke)),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = model.title ?: fallbackTitle,
+                    text = stats.title ?: fallbackTitle,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                SubscriptionInfoParser.sanitizeLink(model.supportUrl)?.let { url ->
+                SubscriptionInfoParser.sanitizeLink(stats.supportUrl)?.let { url ->
                     CardIconButton(
                         iconRes = if (SubscriptionInfoParser.isTelegramLink(url)) {
                             R.drawable.ic_telegram_24dp
@@ -104,7 +89,7 @@ internal fun SubscriptionInfoCard(
                         onClick = { onOpenLink(url) },
                     )
                 }
-                SubscriptionInfoParser.sanitizeLink(model.webPageUrl)?.let { url ->
+                SubscriptionInfoParser.sanitizeLink(stats.webPageUrl)?.let { url ->
                     CardIconButton(
                         iconRes = R.drawable.ic_about_24dp,
                         contentDescription = stringResource(R.string.sub_info_open_page),
@@ -125,22 +110,42 @@ internal fun SubscriptionInfoCard(
                     .padding(end = 8.dp)
                     .semantics(mergeDescendants = true) {}
             ) {
-                StatsRow(model)
-                model.trafficFraction?.let { fraction ->
+                stats.trafficFraction?.let { fraction ->
                     Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(
                         progress = { fraction },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .clearAndSetSemantics {},
-                        color = if (model.trafficLow) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        color = if (stats.trafficLow) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         gapSize = 0.dp,
                         drawStopIndicator = {},
                     )
                 }
+                Spacer(Modifier.height(10.dp))
+                StatsRow(stats)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberSubscriptionCardModel(info: SubscriptionUsageInfo?): State<SubscriptionInfoUiModel?> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(
+        initialValue = info?.let { buildSubscriptionInfoUiModel(it, System.currentTimeMillis()) },
+        key1 = info,
+        key2 = lifecycle,
+    ) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val current = info?.let { buildSubscriptionInfoUiModel(it, System.currentTimeMillis()) }
+                value = current
+                val next = current?.nextRefreshDelayMillis ?: break
+                delay(next)
             }
         }
     }
@@ -175,7 +180,9 @@ private fun StatsRow(model: SubscriptionInfoUiModel) {
                 text = when (model.validityLabel) {
                     SubscriptionValidityLabel.EXPIRED -> stringResource(R.string.mobiletina_subscription_expired)
                     SubscriptionValidityLabel.TRAFFIC_EXHAUSTED -> stringResource(R.string.mobiletina_subscription_traffic_exhausted)
-                    else -> Utils.formatTimestamp(model.expireMillis!!, EXPIRY_DATE_PATTERN)
+                    else -> stringResource(
+                        R.string.product_subscription_days_remaining, model.remainingDays ?: 0L
+                    )
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (model.trafficExhausted || model.expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

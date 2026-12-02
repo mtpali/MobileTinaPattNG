@@ -366,6 +366,13 @@ class MainViewModel(
                 )
         }
 
+    internal suspend fun readSelectedServerForDisplay(guid: String): ServersCache? =
+        withContext(ioDispatcher) {
+            decodeServerConfig(guid)?.let { profile ->
+                ServersCache(guid, profile, decodeAffiliationInfo(guid)?.testDelayMillis ?: 0L)
+            }
+        }
+
     internal fun serverGroupState(groupId: String): StateFlow<ServerGroupUiState> =
         mutableServerGroupState(groupId).asStateFlow()
 
@@ -697,7 +704,7 @@ class MainViewModel(
             withContext(ioDispatcher) {
                 try {
                     val (count, countSub) = importBatchConfigFromText(
-                        configText, uiState.value.selectedGroupId, true
+                        configText, AppConfig.DEFAULT_SUBSCRIPTION_ID, true
                     )
                     when {
                         count > 0 -> {
@@ -1130,6 +1137,33 @@ class MainViewModel(
         testResultFlushJob?.cancel()
         testResultFlushJob = null
         pendingTestResults.clear()
+    }
+
+    fun testSelectedServer() {
+        val state = uiState.value
+        if (state.smartConnecting || state.isTesting) return
+        if (state.isRunning) {
+            testCurrentServerRealPing()
+            return
+        }
+        val guid = state.selectedGuid ?: return
+        val request = testRequests.beginBulk(state.selectedGroupId)
+        _uiState.update { it.copy(isTesting = true, status = MainStatus.Testing) }
+        // Explicit GUID and no subscription scope: the daemon skips whole-group cleanup and sorting.
+        val message = TestServiceMessage(
+            key = AppConfig.MSG_MEASURE_CONFIG_START,
+            serverGuids = listOf(guid),
+        )
+        bulkTestJob = viewModelScope.launch {
+            try {
+                sendMsg2TestService(message, request.id)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Selected server delay dispatch failed for $guid", error)
+                if (testRequests.completeBulk(request.id) != null) resetTestStatus()
+            }
+        }
     }
 
     fun testCurrentServerRealPing() {

@@ -26,7 +26,8 @@ android {
         versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.4-P78"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
-        val fatApkAbis = (properties["FAT_APK_ABIS"] as? String)?.split(';').orEmpty()
+        val fatApkAbis = (properties["FAT_APK_ABIS"] as? String)?.split(';')
+            ?: if (abiFilterList.isNullOrEmpty()) listOf("armeabi-v7a", "arm64-v8a") else emptyList()
         if (fatApkAbis.isNotEmpty()) {
             require(abiFilterList.isNullOrEmpty()) { "Use FAT_APK_ABIS or ABI_FILTERS, not both" }
             ndk { abiFilters.addAll(fatApkAbis) }

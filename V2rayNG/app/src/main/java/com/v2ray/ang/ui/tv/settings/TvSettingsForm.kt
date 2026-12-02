@@ -1,8 +1,6 @@
 package com.v2ray.ang.ui.tv.settings
 
-import android.os.Build
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,8 +12,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.R
-import com.v2ray.ang.handler.AppLocaleManager
-import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
 import com.v2ray.ang.handler.SettingsChangeManager
@@ -79,13 +75,7 @@ internal fun TvSettingsRows.TvSettingsForm(
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
     var doubleColumnDisplay by rememberMmkvBool(AppConfig.PREF_DOUBLE_COLUMN_DISPLAY, false)
     var groupAllDisplay by rememberMmkvBool(AppConfig.PREF_GROUP_ALL_DISPLAY, false)
-    var language by remember {
-        mutableStateOf(
-            MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE, "auto") ?: "auto"
-        )
-    }
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
-    var dynamicColor by rememberMmkvBool(AppConfig.PREF_DYNAMIC_COLOR, true)
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, AppConfig.DEFAULT_IPV6_ENABLED)
     var preferIpv6 by rememberMmkvBool(AppConfig.PREF_PREFER_IPV6, false)
@@ -111,16 +101,6 @@ internal fun TvSettingsRows.TvSettingsForm(
     val effectiveLocalProxy = enableLocalProxy || localProxyForced
     val muxXudpConcurrencyInt = muxXudpConcurrency.toIntOrNull() ?: AppConfig.DEFAULT_MUX_XUDP_CONCURRENCY.toInt()
 
-    val dynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    LaunchedEffect(dynamicColorSupported) {
-        if (!dynamicColorSupported && dynamicColor) {
-            dynamicColor = false
-            ThemeManager.setDynamicColorEnabled(false)
-        }
-    }
-
-    val languageEntries = stringArrayResource(R.array.language_select).toList()
-    val languageValues = stringArrayResource(R.array.language_select_value).toList()
     val uiModeNightEntries = stringArrayResource(R.array.ui_mode_night).toList()
     val uiModeNightValues = stringArrayResource(R.array.ui_mode_night_value).toList()
     val bypassLanEntries = stringArrayResource(R.array.vpn_bypass_lan).toList()
@@ -146,6 +126,16 @@ internal fun TvSettingsRows.TvSettingsForm(
         onExpandedChange = { uiSettingsExpanded = it }
     )
     if (uiSettingsExpanded) {
+        ListRow(
+            titleRes = R.string.title_pref_ui_mode_night,
+            entries = uiModeNightEntries,
+            values = uiModeNightValues,
+            selectedValue = uiModeNight,
+            onSelected = {
+                uiModeNight = it
+                ThemeManager.setThemeMode(it)
+            }
+        )
         SwitchRow(
             title = stringResource(R.string.title_pref_speed_enabled),
             summary = stringResource(R.string.summary_pref_speed_enabled),
@@ -174,36 +164,6 @@ internal fun TvSettingsRows.TvSettingsForm(
             onCheckedChange = {
                 groupAllDisplay = it
                 SettingsChangeManager.makeSetupGroupTab()
-            }
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_pref_dynamic_color),
-            summary = stringResource(R.string.summary_pref_dynamic_color),
-            checked = dynamicColor,
-            enabled = dynamicColorSupported,
-            onCheckedChange = {
-                dynamicColor = it
-                ThemeManager.setDynamicColorEnabled(it)
-            }
-        )
-        ListRow(
-            titleRes = R.string.title_language,
-            entries = languageEntries,
-            values = languageValues,
-            selectedValue = language,
-            onSelected = {
-                language = it
-                AppLocaleManager.setApplicationLanguage(it)
-            }
-        )
-        ListRow(
-            titleRes = R.string.title_pref_ui_mode_night,
-            entries = uiModeNightEntries,
-            values = uiModeNightValues,
-            selectedValue = uiModeNight,
-            onSelected = {
-                uiModeNight = it
-                ThemeManager.setThemeMode(it)
             }
         )
     }

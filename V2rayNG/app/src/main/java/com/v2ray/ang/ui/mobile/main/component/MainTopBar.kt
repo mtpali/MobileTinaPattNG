@@ -37,7 +37,6 @@ fun MainTopBar(
     onSearchClose: () -> Unit,
     onSearchToggle: (Boolean) -> Unit,
     onMenuClick: () -> Unit,
-    onDonateClick: () -> Unit,
     onAction: (MainAction) -> Unit,
     onMoreMenuAction: (MainMoreMenuAction) -> Unit
 ) {
@@ -50,7 +49,7 @@ fun MainTopBar(
     val maxMenuHeight = LocalConfiguration.current.screenHeightDp.dp - statusBarHeight - navBarHeight - 20.dp
 
     AppTopBar(
-        title = stringResource(R.string.title_server),
+        title = stringResource(R.string.app_name),
         onBackClick = {},
         isLoading = isLoading,
         isSearchActive = showSearch,
@@ -71,13 +70,15 @@ fun MainTopBar(
         },
         actions = {
             if (!showSearch) {
-                // PattNG: Donate stands between the title and the search button.
-                IconButton(onClick = onDonateClick) {
-                    Icon(painterResource(R.drawable.ic_donate_24dp), contentDescription = stringResource(R.string.title_donate))
-                }
                 IconButton(onClick = { onSearchToggle(true) }) {
                     Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.acc_search))
                 }
+            }
+            IconButton(onClick = { onAction(MainAction.ImportQRcode) }) {
+                Icon(
+                    painterResource(R.drawable.ic_scan_24dp),
+                    contentDescription = stringResource(R.string.menu_item_import_config_qrcode),
+                )
             }
             Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                 IconButton(onClick = { showImportMenu = true }) {

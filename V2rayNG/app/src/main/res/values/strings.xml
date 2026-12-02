@@ -837,7 +837,21 @@
     <string name="connection_connected_tv">Connected</string>
     <string name="product_reset_vpn" translatable="false">حذف فیلترشکن</string>
     <string name="product_confirm_reset_vpn" translatable="false">همهٔ سرورها و اشتراک‌ها پاک می‌شوند. ادامه می‌دهید؟</string>
-    <string name="product_auto_mode" translatable="false">Auto</string>
-    <string name="product_manual_mode" translatable="false">Manual</string>
+    <string name="product_auto_mode" translatable="false">حالت خودکار</string>
+    <string name="product_manual_mode" translatable="false">حالت دستی</string>
     <string name="action_smart_connect" translatable="false">Smart Connect</string>
+    <string name="product_connected" translatable="false">متصل شد</string>
+    <string name="product_disconnected" translatable="false">فیلترشکن خاموش است</string>
+    <string name="product_connecting" translatable="false">در حال اتصال…</string>
+    <string name="product_connection_failed" translatable="false">اتصال ناموفق بود</string>
+    <string name="product_subscription_ended" translatable="false">اشتراک شما به پایان رسید</string>
+    <string name="product_tap_for_ping" translatable="false">برای بررسی پینگ لمس کنید</string>
+    <string name="product_ping_unavailable" translatable="false">—</string>
+    <string name="product_ping_failed" translatable="false">بررسی پینگ ناموفق بود</string>
+    <string name="product_about" translatable="false">درباره موبایل تینا</string>
+    <string name="product_developer_contact" translatable="false">ارتباط با توسعه دهنده</string>
+    <string name="product_edit_profile" translatable="false">ویرایش</string>
+    <string name="product_share_profile" translatable="false">اشتراک‌گذاری</string>
+    <string name="product_delete_profile" translatable="false">حذف</string>
+    <string name="product_subscription_days_remaining" translatable="false">%1$d روز باقی‌مانده</string>
 </resources>
