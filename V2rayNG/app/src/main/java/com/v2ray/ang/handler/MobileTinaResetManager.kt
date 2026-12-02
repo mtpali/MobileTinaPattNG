@@ -17,23 +17,30 @@ import kotlinx.coroutines.withContext
 
 /** Stops a live tunnel before erasing the VPN profiles and subscriptions. */
 internal object MobileTinaResetManager {
-    suspend fun reset(context: Context): Boolean = withContext(NonCancellable + Dispatchers.IO) {
+    suspend fun reset(context: Context): Boolean = withStoppedTunnel(context) { lease ->
         val app = context.applicationContext
-        var lease: Long? = null
-        try {
-            lease = MmkvManager.beginDataReset() ?: return@withContext false
-            if (!stopAndAwait(app)) return@withContext false
-            MobileTinaSessionLimiter.cancel(app)
-            MmkvManager.decodeSubsList().forEach { SubscriptionUpdater.cancelOne(app, it) }
-            MmkvManager.clearProfilesAndSubscriptions(lease)
-            true
-        } catch (error: Exception) {
-            LogUtil.e(AppConfig.TAG, "VPN reset failed", error)
-            false
-        } finally {
-            lease?.let(MmkvManager::endDataReset)
-        }
+        MobileTinaSessionLimiter.cancel(app)
+        MobileTinaExpiryManager.cancel(app)
+        MmkvManager.decodeSubsList().forEach { SubscriptionUpdater.cancelOne(app, it) }
+        MmkvManager.clearProfilesAndSubscriptions(lease)
+        true
     }
+
+    internal suspend fun withStoppedTunnel(context: Context, operation: (lease: Long) -> Boolean): Boolean =
+        withContext(NonCancellable + Dispatchers.IO) {
+            val app = context.applicationContext
+            var lease: Long? = null
+            try {
+                lease = MmkvManager.beginDataReset() ?: return@withContext false
+                if (!stopAndAwait(app)) return@withContext false
+                operation(lease)
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "VPN profile cleanup failed", error)
+                false
+            } finally {
+                lease?.let(MmkvManager::endDataReset)
+            }
+        }
 
     private suspend fun stopAndAwait(context: Context): Boolean {
         val request = maxOf(

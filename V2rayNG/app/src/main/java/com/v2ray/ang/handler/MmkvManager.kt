@@ -22,6 +22,7 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.entities.AssetUrlCache
 import com.v2ray.ang.dto.entities.AssetUrlItem
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
@@ -30,6 +31,8 @@ import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.extension.moveGuid
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.ui.w
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -907,7 +910,61 @@ object MmkvManager {
         ProfileActionPolicy.allowsSubscription(subid) && tryRemoveSubscription(subid)
     }
 
-    fun tryRemoveSubscription(subid: String): Boolean = withProfileIndexLock {
+    fun tryRemoveSubscription(subid: String): Boolean = removeSubscriptionPreserving(subid, emptySet())
+
+    internal fun hasRetirementMarker(subId: String): Boolean {
+        if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId)?.url.isNullOrBlank()) return false
+        return decodeServerList(subId).any { decodeServerConfig(it)?.isSubscriptionRetirementMarker() == true }
+    }
+
+    internal fun retireSubscription(lease: Long, subId: String, fromMarker: Boolean): Boolean = withProfileIndexLock {
+        if (!dataResetInProgress() || settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) != lease) {
+            return@withProfileIndexLock false
+        }
+        val source = decodeSubscription(subId)
+        val originalGuids = decodeServerList(subId)
+        if (originalGuids.isEmpty() && source == null) return@withProfileIndexLock true
+        if (fromMarker && !hasRetirementMarker(subId)) return@withProfileIndexLock true
+
+        val markers = originalGuids.mapNotNull { guid ->
+            decodeServerConfig(guid)?.takeIf { it.isSubscriptionRetirementMarker() }?.let { guid to it }
+        }.toMap()
+        val brand = w.a()
+        val localGroup = tryEncodeSubscription("", SubscriptionItem(remarks = brand, enabled = false))
+            ?: return@withProfileIndexLock false
+        val savedPayloads = markers.keys.associateWith { profileFullStorage.decodeString(it) }
+        val movedProfiles = markers.ifEmpty {
+            mapOf(Utils.getUuid() to ProfileItem.create(EConfigType.SOCKS).apply {
+                server = "1"
+                serverPort = "1"
+                remarks = brand
+            })
+        }
+
+        val selected = getSelectServer()
+        try {
+            saveServerProfiles(
+                movedProfiles.mapValues { (_, profile) -> profile.copy(subscriptionId = localGroup) },
+                emptyMap(), localGroup, append = true,
+            )
+            requireStorageWrite(settingsStorage.encode(KEY_DATA_WRITE_GENERATION, dataWriteGeneration() + 1),
+                "Failed to invalidate writes predating subscription retirement")
+            if (!removeSubscriptionPreserving(subId, markers.keys)) {
+                throw ProfileStorageException("Could not retire subscription $subId")
+            }
+        } catch (error: Exception) {
+            removeSubscriptionPreserving(localGroup, markers.keys)
+            removeProfilePayloads(movedProfiles.keys - markers.keys)
+            savedPayloads.forEach { (guid, json) -> if (json != null) profileFullStorage.encode(guid, json) }
+            throw error
+        }
+        if (selected == null || selected in originalGuids) {
+            mainStorage.encode(KEY_SELECTED_SERVER, movedProfiles.keys.first())
+        }
+        true
+    }
+
+    private fun removeSubscriptionPreserving(subid: String, preserve: Set<String>): Boolean = withProfileIndexLock {
         val storedSubs = mainStorage.decodeString(KEY_SUB_IDS)
         val subsList = decodeSubsList()
         val unlisted = subsList.remove(subid)
@@ -928,7 +985,7 @@ object MmkvManager {
         if (selected != null && selected in serverList) {
             mainStorage.remove(KEY_SELECTED_SERVER)
         }
-        removeProfilePayloads(serverList)
+        removeProfilePayloads(serverList.filterNot(preserve::contains))
         subStorage.remove(subid)
         true
     }
