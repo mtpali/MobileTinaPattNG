@@ -13,6 +13,7 @@ import com.v2ray.ang.util.LogUtil
 import java.lang.ref.SoftReference
 
 class CoreProxyOnlyService : Service(), ServiceControl {
+    private val smartConnect by lazy { SmartConnectServiceDelegate(this) }
     /**
      * Initializes the service.
      */
@@ -31,6 +32,9 @@ class CoreProxyOnlyService : Service(), ServiceControl {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (smartConnect.consumeStartCommand(intent, ::stopSelf, CoreServiceManager::isServiceRunning)) {
+            return if (CoreServiceManager.isServiceRunning()) START_STICKY else START_NOT_STICKY
+        }
         LogUtil.i(AppConfig.TAG, "StartCore-Proxy: Service command received")
 
         // A reload has Xray stopped for a moment; a start on top of it would run beside the reload.
@@ -52,6 +56,7 @@ class CoreProxyOnlyService : Service(), ServiceControl {
      * Destroys the service.
      */
     override fun onDestroy() {
+        smartConnect.close()
         super.onDestroy()
         CoreServiceManager.stopCoreLoop()
     }

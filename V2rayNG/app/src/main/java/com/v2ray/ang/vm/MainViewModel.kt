@@ -206,10 +206,14 @@ class MainViewModel(
 
     private fun handleServiceEvent(event: MainServiceEvent) {
         when (event) {
-            MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
+            MainServiceEvent.StateRunning -> {
+                _uiState.update { it.copy(selectedGuid = getSelectServer()) }
+                updateRunningState(true, clearTestingText = false)
+            }
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
                 toastSuccess(R.string.toast_services_success)
+                _uiState.update { it.copy(selectedGuid = getSelectServer()) }
                 updateRunningState(true)
             }
 
@@ -224,11 +228,8 @@ class MainViewModel(
                 updateRunningState(false)
             }
 
-            is MainServiceEvent.StateConnecting -> {
-                if (uiState.value.isRunning) {
-                    _uiState.update { it.copy(status = MainStatus.Connecting(event.message)) }
-                }
-            }
+            is MainServiceEvent.StateConnecting ->
+                _uiState.update { it.copy(status = MainStatus.Connecting(event.message)) }
 
             MainServiceEvent.StateStopSuccess -> updateRunningState(false)
             is MainServiceEvent.MeasureDelayResult -> {

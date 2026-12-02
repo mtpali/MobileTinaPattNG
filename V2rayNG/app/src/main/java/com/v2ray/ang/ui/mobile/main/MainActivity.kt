@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,7 +15,6 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
-import com.v2ray.ang.core.SmartConnectRunner
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
@@ -57,13 +55,11 @@ import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.readBytesLimited
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 open class MainActivity : HelperBaseComponentActivity() {
-    private var smartConnectJob: Job? = null
+    private var connectionActionGeneration = 0L
     private var smartPermissionPending = false
 
     /** PattNG: whether this screen hands over to the TV screen, see [televisionDestination]. */
@@ -93,7 +89,9 @@ open class MainActivity : HelperBaseComponentActivity() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             val pending = smartPermissionPending
             smartPermissionPending = false
-            if (pending && it.resultCode == RESULT_OK) handleSmartConnect()
+            if (pending && it.resultCode == RESULT_OK && VpnService.prepare(this) == null) {
+                LauncherManager.startSmartService(this)
+            }
         }
 
     private val profileEditorLauncher =
@@ -219,12 +217,9 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun cancelSmartConnect() {
+        connectionActionGeneration++
         smartPermissionPending = false
-        if (smartConnectJob?.isActive == true) {
-            smartConnectJob?.cancel()
-            mainViewModel.cancelAllPing()
-        }
-        smartConnectJob = null
+        LauncherManager.cancelPendingSmartConnect(this)
     }
 
     private fun handleSmartConnect() {
@@ -232,72 +227,41 @@ open class MainActivity : HelperBaseComponentActivity() {
             handleFabAction()
             return
         }
-        if (smartConnectJob?.isActive == true || smartPermissionPending) {
+        if (smartPermissionPending) {
             cancelSmartConnect()
             return
         }
-        if (SettingsManager.isVpnMode()) {
-            val permission = VpnService.prepare(this)
-            if (permission != null) {
+        unlessSmartConnectWasCancelled {
+            val permission = if (SettingsManager.isVpnMode()) VpnService.prepare(this) else null
+            if (permission == null) {
+                LauncherManager.startSmartService(this)
+            } else {
                 smartPermissionPending = true
                 requestSmartVpnPermission.launch(permission)
-                return
-            }
-        }
-        smartConnectJob = lifecycleScope.launch {
-            try {
-                val group = mainViewModel.uiState.value.selectedGroupId
-                val runtime = object : SmartConnectRunner.Runtime {
-                    private var activeBatch = 0L
-                    override suspend fun servers(): List<String> {
-                        mainViewModel.awaitInitialProfilePage()
-                        return mainViewModel.smartServerGuids()
-                    }
-                    override fun startProbe(batchId: Long, servers: List<String>) {
-                        activeBatch = batchId
-                        mainViewModel.testAllRealPing(smartBatch = batchId, smartGuids = servers)
-                    }
-                    override fun probeStarted(batchId: Long) = mainViewModel.smartProbeStarted(batchId)
-                    override suspend fun results(servers: List<String>) = mainViewModel.smartProbeResults()
-                    override fun cancelProbe() = mainViewModel.cancelSmartProbe(activeBatch)
-                    override suspend fun startSelected(guid: String) {
-                        check(mainViewModel.uiState.value.selectedGroupId == group && guid in mainViewModel.smartServerGuids())
-                        mainViewModel.updateSelectedGuid(guid)
-                        startV2Ray()
-                    }
-                    override fun isRunning() = mainViewModel.uiState.value.isRunning
-                    override fun now() = SystemClock.elapsedRealtime()
-                    override suspend fun pause(millis: Long) = delay(millis)
-                }
-                when (SmartConnectRunner(runtime).run(SystemClock.elapsedRealtime())) {
-                    SmartConnectRunner.Result.CONNECTED -> Unit
-                    SmartConnectRunner.Result.NO_SERVERS -> toast(R.string.title_file_chooser)
-                    else -> toast(R.string.toast_failure)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                LogUtil.w(AppConfig.TAG, "Smart Connect failed: " + error.javaClass.simpleName)
-                toast(R.string.toast_failure)
             }
         }
     }
 
     private fun handleFabAction() {
-        if (smartConnectJob?.isActive == true || smartPermissionPending) {
+        if (smartPermissionPending) {
             cancelSmartConnect()
-            if (!mainViewModel.uiState.value.isRunning) {
-                LauncherManager.stopService(this)
-                return
-            }
+            return
         }
         if (mainViewModel.uiState.value.isRunning) {
+            connectionActionGeneration++
             LauncherManager.stopService(this)
-            // A service whose process died takes no stop and answers nothing; asking for its state right
-            // after lets that silence show the screen as stopped instead of leaving it connected.
             mainViewModel.onAction(MainAction.RefreshServiceState)
         } else {
-            requestServiceStart()
+            unlessSmartConnectWasCancelled(::requestServiceStart)
+        }
+    }
+
+    private fun unlessSmartConnectWasCancelled(action: () -> Unit) {
+        val generation = ++connectionActionGeneration
+        LauncherManager.cancelPendingSmartConnect(this) { cancelled ->
+            if (!cancelled && generation == connectionActionGeneration && !isFinishing && !isDestroyed) {
+                action()
+            }
         }
     }
 

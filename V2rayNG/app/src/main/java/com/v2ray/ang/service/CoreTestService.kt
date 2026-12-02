@@ -1,11 +1,14 @@
 package com.v2ray.ang.service
 
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreNativeManager
 import com.v2ray.ang.dto.RealPingEvent
@@ -29,12 +32,24 @@ class CoreTestService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var latestStartId = 0
     private val activeWorkers = ConcurrentHashMap<RealPingWorkerService, String>()
+    private val requestCancellation = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getIntExtra("key", 0) != AppConfig.MSG_MEASURE_CONFIG_CANCEL) return
+            val requestId = intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID)?.takeIf(String::isNotEmpty) ?: return
+            cancelWorkers(requestId)
+            if (activeWorkers.isEmpty()) stopSelfResult(latestStartId)
+        }
+    }
 
     /**
      * Initializes the V2Ray environment.
      */
     override fun onCreate() {
         super.onCreate()
+        ContextCompat.registerReceiver(
+            this, requestCancellation, IntentFilter(AppConfig.BROADCAST_ACTION_TEST_COMMAND),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     /**
@@ -52,6 +67,7 @@ class CoreTestService : Service() {
     override fun onDestroy() {
         LogUtil.i(AppConfig.TAG, "CoreTestService is being destroyed, cancelling ${activeWorkers.size} active workers")
         cancelWorkers()
+        unregisterReceiver(requestCancellation)
         super.onDestroy()
     }
 
@@ -178,10 +194,10 @@ class CoreTestService : Service() {
         stopSelf()
     }
 
-    private fun cancelWorkers() {
+    private fun cancelWorkers(onlyRequestId: String? = null) {
         // Reply for each cancelled request, never for a newer UI request that has not started here.
         activeWorkers.entries.toList().forEach { (worker, requestId) ->
-            if (activeWorkers.remove(worker, requestId)) {
+            if ((onlyRequestId == null || requestId == onlyRequestId) && activeWorkers.remove(worker, requestId)) {
                 worker.cancel()
                 MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
             }

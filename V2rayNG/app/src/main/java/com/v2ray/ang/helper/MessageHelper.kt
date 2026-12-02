@@ -103,6 +103,10 @@ object MessageHelper {
         }
     }
 
+    internal fun cancelTestRequest(context: Context, requestId: String) {
+        sendMsg(context, AppConfig.BROADCAST_ACTION_TEST_COMMAND, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
+    }
+
     /**
      * Sends a message to the subscription service.
      *

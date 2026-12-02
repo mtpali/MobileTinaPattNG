@@ -29,8 +29,10 @@ import java.lang.ref.SoftReference
  * main thread. On teardown the rules are removed before the core stops.
  */
 class CoreRootService : Service(), ServiceControl {
+    private val smartConnect by lazy { SmartConnectServiceDelegate(this) }
 
     private var setupJob: Job? = null
+    @Volatile private var rootRoutesReady = false
 
     override fun onCreate() {
         super.onCreate()
@@ -40,6 +42,9 @@ class CoreRootService : Service(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (smartConnect.consumeStartCommand(intent, ::stopSelf) {
+                CoreServiceManager.isServiceRunning() && rootRoutesReady
+            }) return if (CoreServiceManager.isServiceRunning()) START_STICKY else START_NOT_STICKY
         LogUtil.i(AppConfig.TAG, "StartCore-Root: command received")
 
         // A reload has Xray stopped for a moment; a start on top of it would run beside the reload and
@@ -61,6 +66,8 @@ class CoreRootService : Service(), ServiceControl {
             if (!RootProxyManager.start(this@CoreRootService)) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Root: failed to start root mode, stopping")
                 stopService()
+            } else {
+                rootRoutesReady = true
             }
         }
 
@@ -68,6 +75,8 @@ class CoreRootService : Service(), ServiceControl {
     }
 
     override fun onDestroy() {
+        smartConnect.close()
+        rootRoutesReady = false
         super.onDestroy()
         // Wait for any in-flight async setup to finish before tearing down. The rules are
         // installed off the main thread and can take seconds (the setup script waits for the

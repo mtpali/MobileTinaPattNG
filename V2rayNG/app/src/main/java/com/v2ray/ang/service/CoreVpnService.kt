@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("VpnServicePolicy")
 class CoreVpnService : VpnService(), ServiceControl {
+    private val smartConnect by lazy { SmartConnectServiceDelegate(this) }
     private lateinit var mInterface: ParcelFileDescriptor
     private var isRunning = false
     @Volatile private var stopping = false
@@ -48,6 +49,7 @@ class CoreVpnService : VpnService(), ServiceControl {
     }
 
     override fun onRevoke() {
+        smartConnect.cancel()
         LogUtil.w(AppConfig.TAG, "StartCore-VPN: Permission revoked")
         stopAllService()
     }
@@ -59,6 +61,7 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     override fun onDestroy() {
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service destroyed")
+        smartConnect.close()
         stopAllService(isForced = false)
         unlockStart()
         NotificationManager.cancelNotification()
@@ -68,6 +71,10 @@ class CoreVpnService : VpnService(), ServiceControl {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
         if (stopping) return START_NOT_STICKY
+        if (smartConnect.consumeStartCommand(intent, { stopAllService() }) {
+                CoreServiceManager.isServiceRunning() && tun2SocksService?.isTun2SocksRunning() == true
+            }) return if (CoreServiceManager.isServiceRunning()) START_STICKY else START_NOT_STICKY
+        if (CoreServiceManager.isServiceRunning()) return START_STICKY
         // Always-on VPN restarts from OS deliver intent.action == SERVICE_INTERFACE or null intent.
         // Reset any stuck start lock left by a killed process to allow setupVpnService() to run.
         val isSystemVpnStart = intent == null || intent.action == SERVICE_INTERFACE

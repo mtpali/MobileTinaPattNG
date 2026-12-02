@@ -2,6 +2,7 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.content.Intent
+import android.app.Service
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
@@ -18,6 +19,7 @@ import com.v2ray.ang.root.RootManager
 import com.v2ray.ang.service.CoreProxyOnlyService
 import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.CoreVpnService
+import com.v2ray.ang.service.SmartConnectServiceDelegate
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 
@@ -117,17 +119,53 @@ object LauncherManager {
             error(context.getString(R.string.toast_root_required))
         }
 
-        val intent = if (isRootMode) {
-            LogUtil.i(AppConfig.TAG, "LauncherManager: Starting Root service")
-            Intent(context.applicationContext, CoreRootService::class.java)
-        } else if (SettingsManager.isVpnMode()) {
-            LogUtil.i(AppConfig.TAG, "LauncherManager: Starting VPN service")
-            Intent(context.applicationContext, CoreVpnService::class.java)
-        } else {
-            LogUtil.i(AppConfig.TAG, "LauncherManager: Starting Proxy service")
-            Intent(context.applicationContext, CoreProxyOnlyService::class.java)
-        }
+        startForegroundCommand(context, serviceIntent(context))
+    }
 
+    fun startSmartService(context: Context, toggle: Boolean = false) {
+        val intent = serviceIntent(context).apply {
+            action = if (toggle) SmartConnectServiceDelegate.ACTION_SMART_TOGGLE else SmartConnectServiceDelegate.ACTION_SMART_START
+        }
+        try {
+            startForegroundCommand(context, intent)
+        } catch (error: Exception) {
+            LogUtil.w(AppConfig.TAG, "Smart Connect: ${intent.component?.shortClassName} foreground start failed", error)
+            context.toast(R.string.toast_services_failure)
+        }
+    }
+
+    fun cancelPendingSmartConnect(context: Context, onResult: (Boolean) -> Unit = {}) {
+        MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_CANCEL_SMART_CONNECT, "", onResult)
+    }
+
+    internal fun prepareSmartProfile(context: Context, guid: String) {
+        val config = MmkvManager.decodeServerConfig(guid)
+        check(config != null && hasUsableServer(config)) { context.getString(R.string.toast_config_file_invalid) }
+        check(!SettingsManager.isRootMode() || RootManager.isRootAvailable()) { context.getString(R.string.toast_root_required) }
+        SettingsManager.refreshRuntimeSocksPort()
+        if (config.insecure == true && config.pinnedCA256.isNullOrEmpty()) {
+            context.toastError(R.string.toast_allow_insecure_deprecated)
+        }
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING)) {
+            context.toast(R.string.toast_warning_pref_proxysharing_short)
+        }
+    }
+
+    internal fun completeSmartStart(service: Service, token: String) {
+        service.startService(Intent(service, service.javaClass).apply {
+            action = SmartConnectServiceDelegate.ACTION_SMART_SELECTED
+            putExtra(MessageHelper.EXTRA_REQUEST_ID, token)
+        })
+    }
+
+    private fun serviceIntent(context: Context): Intent =
+        Intent(context.applicationContext, when {
+            SettingsManager.isRootMode() -> CoreRootService::class.java
+            SettingsManager.isVpnMode() -> CoreVpnService::class.java
+            else -> CoreProxyOnlyService::class.java
+        })
+
+    private fun startForegroundCommand(context: Context, intent: Intent) {
         try {
             ContextCompat.startForegroundService(context, intent)
         } catch (e: SecurityException) {
