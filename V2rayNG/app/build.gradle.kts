@@ -22,8 +22,8 @@ android {
         applicationId = "com.v2ray.alimtp"
         minSdk = 29
         targetSdk = 37
-        versionCode = 763
-        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.3-P77"
+        versionCode = 764
+        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.4-P78"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         val fatApkAbis = (properties["FAT_APK_ABIS"] as? String)?.split(';').orEmpty()

@@ -25,7 +25,7 @@ read -r core_source_module core_version < <(
 )
 [[ "$core_source_module" == "github.com/patterniha/xray-core" ]]
 [[ "$core_version" == "v0.0.0-20261201165146-15494e07126f" ]]
-test "$(git -C "$android_lib" rev-parse HEAD)" = "31b8ca3bdab48f1726cbe6951ed83b7edd0a1431"
+test "$(git -C "$android_lib" rev-parse HEAD)" = "21404f2ab5732072b6fde1607366e82a050dadf4"
 task_dir="$(mktemp -d)"
 patched_core="$task_dir/xray-core"
 wrapper="$task_dir/AndroidLibXrayLite"
