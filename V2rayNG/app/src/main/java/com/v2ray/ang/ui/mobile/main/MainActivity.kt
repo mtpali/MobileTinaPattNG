@@ -333,9 +333,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleLayoutTestClick() {
-        if (mainViewModel.uiState.value.isRunning) {
-            mainViewModel.testCurrentServerRealPing()
-        }
+        mainViewModel.testSelectedServer()
     }
 
     private fun startV2Ray() {

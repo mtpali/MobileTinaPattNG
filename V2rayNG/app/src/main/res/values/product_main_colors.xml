@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mobiletina_manual_dock_bg">#FFFFFF</color>
+    <color name="mobiletina_manual_dock_text">#1C1B1F</color>
+    <color name="mobiletina_subscription_card">#F8F9FC</color>
+    <color name="mobiletina_subscription_stroke">#E2E5EC</color>
+    <color name="mobiletina_mode_surface">#F1F2F6</color>
+    <color name="mobiletina_mode_selected">#17181C</color>
+    <color name="mobiletina_mode_text_selected">#FFFFFF</color>
+    <color name="mobiletina_mode_text_unselected">#5F636D</color>
+    <color name="mobiletina_mode_stroke">#DDE0E7</color>
+</resources>

@@ -42,23 +42,21 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
     UpdateSubscriptions(R.string.title_sub_update)
 }
 
-internal enum class ServerMenuAction(
-    @StringRes val labelRes: Int,
-    val isShareAction: Boolean,
-    val supportsComplexProfiles: Boolean,
-) {
-    ShareQRCode(R.string.share_method_qrcode, isShareAction = true, supportsComplexProfiles = false),
-    ShareClipboard(R.string.share_method_clipboard, isShareAction = true, supportsComplexProfiles = false),
-    ShareFullContent(R.string.share_method_full_content, isShareAction = true, supportsComplexProfiles = true),
-    Edit(R.string.action_edit, isShareAction = false, supportsComplexProfiles = true),
-    Delete(R.string.action_delete, isShareAction = false, supportsComplexProfiles = true),
+internal enum class ServerMenuAction(@StringRes val labelRes: Int) {
+    ShareQRCode(R.string.share_method_qrcode),
+    ShareFullContent(R.string.share_method_full_content),
+    Edit(R.string.product_edit_profile),
+    Share(R.string.product_share_profile),
+    Delete(R.string.product_delete_profile),
 }
 
 internal fun serverMenuActions(
     isComplexProfile: Boolean,
     includeManagementActions: Boolean,
-): List<ServerMenuAction> = ServerMenuAction.entries.filter { action ->
-    (includeManagementActions || action.isShareAction) && (!isComplexProfile || action.supportsComplexProfiles)
+): List<ServerMenuAction> = when {
+    includeManagementActions -> listOf(ServerMenuAction.Edit, ServerMenuAction.Share, ServerMenuAction.Delete)
+    isComplexProfile -> listOf(ServerMenuAction.ShareFullContent)
+    else -> listOf(ServerMenuAction.ShareQRCode, ServerMenuAction.ShareFullContent)
 }
 
 @Composable
@@ -83,6 +81,7 @@ fun ShareMethodDialog(
     onDismiss: () -> Unit,
     onAction: (MainAction) -> Unit,
     onRemove: (String, String) -> Unit,
+    onOpenShareOptions: () -> Unit,
 ) {
     val menuActions = serverMenuActions(
         isComplexProfile = profile.configType.isComplexType(),
@@ -93,7 +92,11 @@ fun ShareMethodDialog(
         optionText = { stringResource(it.labelRes) },
         onSelected = { action ->
             onDismiss()
-            action.dispatch(guid, profile, onAction, onRemove)
+            if (action == ServerMenuAction.Share) {
+                onOpenShareOptions()
+            } else {
+                action.dispatch(guid, profile, onAction, onRemove)
+            }
         },
         onDismiss = onDismiss
     )
@@ -102,7 +105,7 @@ fun ShareMethodDialog(
 internal fun ServerMenuAction.dispatch(guid: String, profile: ProfileItem, onAction: (MainAction) -> Unit, onRemove: (String, String) -> Unit) {
     when (this) {
         ServerMenuAction.ShareQRCode -> onAction(MainAction.ShareQRCode(guid))
-        ServerMenuAction.ShareClipboard -> onAction(MainAction.ShareClipboard(guid))
+        ServerMenuAction.Share -> Unit
         ServerMenuAction.ShareFullContent -> onAction(MainAction.ShareFullContent(guid))
         ServerMenuAction.Edit -> onAction(MainAction.EditServer(guid, profile))
         ServerMenuAction.Delete -> onRemove(guid, profile.remarks)

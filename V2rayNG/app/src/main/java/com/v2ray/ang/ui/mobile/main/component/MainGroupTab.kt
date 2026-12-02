@@ -193,7 +193,7 @@ private fun GroupTabItem(
             val touchSlop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val interrupted = withTimeoutOrNull(1_500L) {
+                val interrupted = withTimeoutOrNull(2_000L) {
                     var holding = true
                     while (holding) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
