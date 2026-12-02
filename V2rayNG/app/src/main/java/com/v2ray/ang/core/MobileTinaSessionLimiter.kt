@@ -9,7 +9,7 @@ import android.os.SystemClock
 import com.v2ray.ang.receiver.MobileTinaSessionLimitReceiver
 
 object MobileTinaSessionLimiter {
-    const val ACTION_SESSION_LIMIT = "com.v2ray.mobiletina.action.VPN_SESSION_LIMIT"
+    const val ACTION_SESSION_LIMIT = "${AppConfig.ANG_PACKAGE}.action.VPN_SESSION_LIMIT"
 
     private const val REQUEST_CODE = 24001
 

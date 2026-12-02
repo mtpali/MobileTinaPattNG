@@ -21,10 +21,7 @@ import com.v2ray.ang.vm.SettingsViewModel
 
 @Composable
 internal fun TvSettingsRows.TvSettingsForm(
-    viewModel: SettingsViewModel,
-    systemVpnSettingsAvailable: Boolean,
-    onModeHelpClicked: () -> Unit,
-    onSystemVpnSettingsClicked: () -> Unit
+    viewModel: SettingsViewModel
 ) {
     val aetherListenPort by viewModel.aetherListenPort.collectAsStateWithLifecycle()
     var uiSettingsExpanded by rememberSaveable { mutableStateOf(true) }
@@ -493,13 +490,6 @@ internal fun TvSettingsRows.TvSettingsForm(
         onExpandedChange = { advancedSettingsExpanded = it }
     )
     if (advancedSettingsExpanded) {
-        if (systemVpnSettingsAvailable) {
-            MenuRow(
-                title = stringResource(R.string.title_system_vpn_settings),
-                subtitle = stringResource(R.string.summary_system_vpn_settings),
-                onClick = onSystemVpnSettingsClicked
-            )
-        }
         EditRow(
             title = stringResource(R.string.title_pref_delay_test_url),
             value = delayTestUrl,
@@ -530,10 +520,6 @@ internal fun TvSettingsRows.TvSettingsForm(
             values = modeValues,
             selectedValue = mode,
             onSelected = { mode = it }
-        )
-        MenuRow(
-            title = stringResource(R.string.title_mode_help),
-            onClick = onModeHelpClicked
         )
         SwitchRow(
             title = stringResource(R.string.title_root_mode_enabled),

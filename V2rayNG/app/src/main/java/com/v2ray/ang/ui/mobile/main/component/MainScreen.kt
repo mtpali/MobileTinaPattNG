@@ -108,7 +108,6 @@ fun MainScreen(
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    var showSearch by rememberSaveable { mutableStateOf(false) }
     var manualMode by rememberSaveable { mutableStateOf(false) }
     val searchQuery = uiState.searchQuery
     var showDelAllConfirm by remember { mutableStateOf(false) }
@@ -223,14 +222,6 @@ fun MainScreen(
             topBar = {
                 MainTopBar(
                     isLoading = isLoading,
-                    showSearch = showSearch,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { onAction(MainAction.Search(it)) },
-                    onSearchClose = {
-                        onAction(MainAction.Search(""))
-                        showSearch = false
-                    },
-                    onSearchToggle = { show: Boolean -> showSearch = show },
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onAction = onAction,
                     onMoreMenuAction = { action ->
@@ -252,7 +243,7 @@ fun MainScreen(
             floatingActionButton = {},
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
-            val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
+
 
             Column(Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
                 ConnectionModeSelector(manualMode) { manualMode = it }
@@ -304,14 +295,15 @@ fun MainScreen(
                         }
                     }
                 } else Box(Modifier.weight(1f).then(modeGesture)) {
+                    val dockHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
                     if (groups.isNotEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                // No bottom padding: the lists run behind the floating connection bar.
                                 .padding(
                                     start = innerPadding.calculateStartPadding(layoutDirection),
-                                    end = innerPadding.calculateEndPadding(layoutDirection)
+                                    end = innerPadding.calculateEndPadding(layoutDirection),
+                                    bottom = (dockHeight - 28.dp).coerceAtLeast(0.dp),
                                 )
                         ) {
                             if (groups.size > 1 || groups.singleOrNull()?.id?.let {
@@ -343,14 +335,6 @@ fun MainScreen(
                                 val group = groups.getOrNull(page) ?: return@HorizontalPager
 
                                 Column(Modifier.fillMaxSize()) {
-                                    if (group.id.isNotEmpty()) group.usageInfo?.let { info ->
-                                        SubscriptionInfoCard(
-                                            info = info,
-                                            fallbackTitle = group.remarks,
-                                            onOpenLink = { Utils.openUri(context, it) },
-                                            onRefresh = { onAction(MainAction.UpdateGroupSubscription(group.id)) },
-                                        )
-                                    }
                                     Box(Modifier.weight(1f)) {
                                         GroupPagerPage(
                                             groupId = group.id,
@@ -372,7 +356,7 @@ fun MainScreen(
                                                 start = 0.dp,
                                                 top = 0.dp,
                                                 end = 0.dp,
-                                                bottom = bottomBarHeight + 8.dp
+                                                bottom = 4.dp
                                             )
                                         )
                                     }

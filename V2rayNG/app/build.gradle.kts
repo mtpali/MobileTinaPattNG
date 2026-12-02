@@ -19,7 +19,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.v2ray.mobiletina"
+        applicationId = "com.pattng.mobiletina"
         minSdk = 29
         targetSdk = 37
         versionCode = 764

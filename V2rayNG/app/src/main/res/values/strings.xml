@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">MobileTina</string>
+    <string name="app_name" translatable="false">فیلترشکن</string>
     <string name="app_widget_name">Switch</string>
     <string name="app_tile_name">Switch</string>
     <string name="app_tile_first_use">Add a profile in the app before using this feature.</string>
@@ -854,4 +854,15 @@
     <string name="product_share_profile" translatable="false">اشتراک‌گذاری</string>
     <string name="product_delete_profile" translatable="false">حذف</string>
     <string name="product_subscription_days_remaining" translatable="false">%1$d روز باقی‌مانده</string>
+    <string name="product_menu_test_speed" translatable="false">تست سرعت</string>
+    <string name="product_menu_sort" translatable="false">مرتب سازی</string>
+    <string name="product_menu_update" translatable="false">بروزرسانی اشتراک</string>
+    <string name="product_menu_delete_duplicates" translatable="false">حذف کانفیگ مشابه</string>
+    <string name="product_menu_delete_invalid" translatable="false">حذف کانفیگ غیرفعال</string>
+    <string name="product_menu_delete_all" translatable="false">حذف تمام کانفیگ ها</string>
+    <string name="product_menu_per_app" translatable="false">حالت پروکسی</string>
+    <string name="product_menu_settings" translatable="false">تنظیمات</string>
+    <string name="product_notice_close" translatable="false">بستن</string>
+    <string name="product_import_clipboard" translatable="false">ورود از کلیپ‌بورد</string>
+    <string name="product_import_local" translatable="false">ورود از فایل</string>
 </resources>

@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit
  * alarm fires), internet time is sampled again before the subscription is retired.
  */
 internal object MobileTinaExpiryManager {
-    const val ACTION_EXPIRE = "com.v2ray.mobiletina.action.CONFIG_EXPIRE"
+    const val ACTION_EXPIRE = "${AppConfig.ANG_PACKAGE}.action.CONFIG_EXPIRE"
     const val EXTRA_SUBSCRIPTION_ID = "mobiletina_expiry_subscription_id"
 
     private const val PREFS_NAME = "mobiletina_config_expiry"

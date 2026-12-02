@@ -1,7 +1,12 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -13,8 +18,8 @@ import com.v2ray.ang.ui.mobile.main.MainAction
 
 internal enum class ImportMenuAction(@StringRes val labelRes: Int, val action: MainAction) {
     QRCode(R.string.menu_item_import_config_qrcode, MainAction.ImportQRcode),
-    Clipboard(R.string.menu_item_import_config_clipboard, MainAction.ImportClipboard),
-    LocalFile(R.string.menu_item_import_config_local, MainAction.ImportConfigLocal),
+    Clipboard(R.string.product_import_clipboard, MainAction.ImportClipboard),
+    LocalFile(R.string.product_import_local, MainAction.ImportConfigLocal),
     PolicyGroup(R.string.menu_item_import_config_policy_group, MainAction.ImportManually(EConfigType.POLICYGROUP.value)),
     ProxyChain(R.string.menu_item_import_config_proxy_chain, MainAction.ImportManually(EConfigType.PROXYCHAIN.value)),
     Vmess(R.string.menu_item_import_config_manually_vmess, MainAction.ImportManually(EConfigType.VMESS.value)),
@@ -61,17 +66,30 @@ internal fun serverMenuActions(
 
 @Composable
 fun ImportMenuContent(onAction: (MainAction) -> Unit) = AppDropdownMenuItems(
-    items = ImportMenuAction.entries,
+    items = ImportMenuAction.entries.filterNot {
+        it in setOf(ImportMenuAction.QRCode, ImportMenuAction.ProxyChain, ImportMenuAction.Masque, ImportMenuAction.Aether)
+    },
     labelRes = { it.labelRes },
     onSelected = { onAction(it.action) }
 )
 
 @Composable
-fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) = AppDropdownMenuItems(
-    items = MainMoreMenuAction.entries,
-    labelRes = { it.labelRes },
-    onSelected = onSelected
-)
+fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) {
+    val menu = listOf(
+        MainMoreMenuAction.TestAllRealPing to R.string.product_menu_test_speed,
+        MainMoreMenuAction.SortByTestResults to R.string.product_menu_sort,
+        MainMoreMenuAction.UpdateSubscriptions to R.string.product_menu_update,
+        MainMoreMenuAction.DeleteDuplicate to R.string.product_menu_delete_duplicates,
+        MainMoreMenuAction.DeleteInvalid to R.string.product_menu_delete_invalid,
+        MainMoreMenuAction.DeleteAll to R.string.product_menu_delete_all,
+    )
+    menu.forEach { (action, label) ->
+        DropdownMenuItem(
+            text = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.End) },
+            onClick = { onSelected(action) },
+        )
+    }
+}
 
 @Composable
 fun ShareMethodDialog(

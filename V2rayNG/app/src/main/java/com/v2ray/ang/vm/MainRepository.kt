@@ -140,7 +140,10 @@ class MainRepository(
                 }
             )
         }
-        result += MmkvManager.decodeSubscriptions()
+        result += MmkvManager.decodeSubscriptions().filter { entry ->
+            entry.guid != AppConfig.DEFAULT_SUBSCRIPTION_ID ||
+                MmkvManager.decodeServerList(AppConfig.DEFAULT_SUBSCRIPTION_ID).isNotEmpty()
+        }
         return result
     }
 
