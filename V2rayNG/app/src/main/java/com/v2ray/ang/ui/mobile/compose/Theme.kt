@@ -15,9 +15,11 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import androidx.appcompat.app.AppCompatDelegate
 import com.v2ray.ang.R
 import androidx.core.view.WindowCompat
@@ -172,7 +174,9 @@ fun AppTheme(
         }
     }
 
+    val density = Density(LocalDensity.current.density, fontScale = 1f)
     CompositionLocalProvider(
+        LocalDensity provides density,
         LocalDarkTheme provides darkTheme,
         LocalAppNotification provides AppNotificationManager
     ) {
@@ -185,7 +189,9 @@ fun AppTheme(
                 bodyLarge = typography.bodyLarge.copy(fontFamily = productFont),
                 bodyMedium = typography.bodyMedium.copy(fontFamily = productFont),
                 bodySmall = typography.bodySmall.copy(fontFamily = productFont),
+                labelLarge = typography.labelLarge.copy(fontFamily = productFont),
                 labelMedium = typography.labelMedium.copy(fontFamily = productFont),
+                labelSmall = typography.labelSmall.copy(fontFamily = productFont),
             ),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {

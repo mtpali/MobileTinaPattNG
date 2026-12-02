@@ -8,6 +8,8 @@ internal object PerAppDefaults {
         "com.whatsapp",
         "com.android.chrome",
         "com.google.android.googlequicksearchbox",
+        "com.google.android.youtube",
+        "com.google.android.apps.youtube.music",
     )
 
     fun selectionFor(installedPackages: Collection<String>, saved: Set<String>?): Set<String> {

@@ -219,7 +219,6 @@ class MainViewModel(
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
                 val measureOnConnect = uiState.value.status == MainStatus.Connecting(getString(R.string.action_smart_connect))
-                toastSuccess(R.string.toast_services_success)
                 _uiState.update { it.copy(selectedGuid = getSelectServer()) }
                 updateRunningState(true)
                 updateSmartConnect(false, failed = false)
@@ -230,13 +229,6 @@ class MainViewModel(
             }
 
             is MainServiceEvent.StateStartFailure -> {
-                // The daemon attaches a reason only when it is a localized resource string, e.g.
-                // the Aether core stopping or missing on this ABI; the generic text is the fallback.
-                if (!event.message.isNullOrBlank()) {
-                    toastError(event.message)
-                } else {
-                    toastError(R.string.toast_services_failure)
-                }
                 updateRunningState(false)
                 updateSmartConnect(false, failed = true)
             }

@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
@@ -66,6 +67,8 @@ object NotificationManager {
 
     private fun notificationView(packageName: String, layout: Int) = RemoteViews(packageName, layout).apply {
         setTextViewText(R.id.notification_profile, notificationTitle)
+        // SystemUI inflates this view with its own font scale. Keep the stop label within its button.
+        setTextViewTextSize(R.id.notification_stop_label, TypedValue.COMPLEX_UNIT_DIP, 12f)
         setOnClickPendingIntent(R.id.notification_stop, stopPendingIntent)
     }
 

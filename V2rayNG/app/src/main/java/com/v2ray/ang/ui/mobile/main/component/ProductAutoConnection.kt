@@ -66,7 +66,7 @@ internal fun ProductAutoConnection(
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
-        if (selectedServerName.isNotBlank() || isRunning) {
+        if (isRunning) {
             Text(
                 pingText,
                 modifier = Modifier.padding(top = 4.dp)
@@ -78,7 +78,7 @@ internal fun ProductAutoConnection(
                 textAlign = TextAlign.Center,
             )
         }
-        if (selectedServerName.isNotBlank()) {
+        if (isRunning && selectedServerName.isNotBlank()) {
             Text(
                 selectedServerName,
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp),

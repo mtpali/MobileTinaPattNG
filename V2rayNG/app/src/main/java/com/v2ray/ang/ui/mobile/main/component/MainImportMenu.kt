@@ -3,6 +3,7 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -85,7 +86,12 @@ fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) {
     )
     menu.forEach { (action, label) ->
         DropdownMenuItem(
-            text = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.End) },
+            text = {
+                Text(
+                    stringResource(label), Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End,
+                )
+            },
             onClick = { onSelected(action) },
         )
     }

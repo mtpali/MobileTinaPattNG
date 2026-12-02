@@ -260,7 +260,7 @@ open class MainActivity : HelperBaseComponentActivity() {
                 },
                 dismissButton = {
                     TextButton(onClick = { resetConfirmationVisible = false }) {
-                        Text(stringResource(android.R.string.cancel))
+                        Text(stringResource(R.string.action_cancel))
                     }
                 },
             )
@@ -423,7 +423,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun startV2Ray() {
         if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
-            toast(R.string.title_file_chooser)
+            mainViewModel.updateSmartConnect(false, failed = true)
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
