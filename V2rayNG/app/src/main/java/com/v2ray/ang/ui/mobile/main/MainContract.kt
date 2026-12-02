@@ -29,6 +29,8 @@ data class MainUiState(
     val selectedGuid: String? = null,
     val isRunning: Boolean = false,
     val isTesting: Boolean = false,
+    val smartConnecting: Boolean = false,
+    val connectionFailed: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,

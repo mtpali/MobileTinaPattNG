@@ -56,6 +56,8 @@ import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.readBytesLimited
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -222,6 +224,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         smartPermissionPending = false
         if (smartConnectJob?.isActive == true) {
             smartConnectJob?.cancel()
+            mainViewModel.updateSmartConnect(false)
             mainViewModel.cancelAllPing()
         }
         smartConnectJob = null
@@ -244,7 +247,8 @@ open class MainActivity : HelperBaseComponentActivity() {
                 return
             }
         }
-        smartConnectJob = lifecycleScope.launch {
+        mainViewModel.updateSmartConnect(true)
+        val job = lifecycleScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val group = mainViewModel.uiState.value.selectedGroupId
                 val runtime = object : SmartConnectRunner.Runtime {
@@ -271,16 +275,29 @@ open class MainActivity : HelperBaseComponentActivity() {
                 }
                 when (SmartConnectRunner(runtime).run(SystemClock.elapsedRealtime())) {
                     SmartConnectRunner.Result.CONNECTED -> Unit
-                    SmartConnectRunner.Result.NO_SERVERS -> toast(R.string.title_file_chooser)
-                    else -> toast(R.string.toast_failure)
+                    SmartConnectRunner.Result.NO_SERVERS -> {
+                        mainViewModel.updateSmartConnect(false, failed = true)
+                        toast(R.string.title_file_chooser)
+                    }
+                    else -> {
+                        mainViewModel.updateSmartConnect(false, failed = true)
+                        toast(R.string.toast_failure)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 LogUtil.w(AppConfig.TAG, "Smart Connect failed: " + error.javaClass.simpleName)
+                mainViewModel.updateSmartConnect(false, failed = true)
                 toast(R.string.toast_failure)
+            } finally {
+                if (smartConnectJob == currentCoroutineContext()[Job]) {
+                    mainViewModel.updateSmartConnect(false)
+                }
             }
         }
+        smartConnectJob = job
+        job.start()
     }
 
     private fun handleFabAction() {
