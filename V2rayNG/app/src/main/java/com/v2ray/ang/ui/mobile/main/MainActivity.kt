@@ -1,7 +1,6 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.Configuration
@@ -263,7 +262,7 @@ open class MainActivity : HelperBaseComponentActivity() {
                 },
                 dismissButton = {
                     TextButton(onClick = { resetConfirmationVisible = false }) {
-                        Text(stringResource(android.R.string.cancel))
+                        Text(stringResource(R.string.action_cancel))
                     }
                 },
             )
@@ -328,23 +327,11 @@ open class MainActivity : HelperBaseComponentActivity() {
                 return
             }
             MainDestination.TelegramChannel -> {
-                openDeveloperTelegram()
+                Utils.openTelegram(this, q.a(3))
                 return
             }
         }
         settingsActivityLauncher.launch(intent)
-    }
-
-    private fun openDeveloperTelegram() {
-        val channelUrl = q.a(3)
-        val channel = Uri.parse(channelUrl).lastPathSegment.orEmpty()
-        if (channel.isEmpty()) return
-        val telegram = Uri.Builder().scheme("tg").authority("resolve").appendQueryParameter("domain", channel).build()
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, telegram))
-        } catch (_: ActivityNotFoundException) {
-            Utils.openUri(this, channelUrl)
-        }
     }
 
     private fun resetVpnData() {
@@ -417,13 +404,8 @@ open class MainActivity : HelperBaseComponentActivity() {
                 }
                 when (SmartConnectRunner(runtime).run(SystemClock.elapsedRealtime())) {
                     SmartConnectRunner.Result.CONNECTED -> Unit
-                    SmartConnectRunner.Result.NO_SERVERS -> {
-                        mainViewModel.updateSmartConnect(false, failed = true)
-                        toast(R.string.title_file_chooser)
-                    }
                     else -> {
                         mainViewModel.updateSmartConnect(false, failed = true)
-                        toast(R.string.toast_failure)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -431,7 +413,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             } catch (error: Exception) {
                 LogUtil.w(AppConfig.TAG, "Smart Connect failed: " + error.javaClass.simpleName)
                 mainViewModel.updateSmartConnect(false, failed = true)
-                toast(R.string.toast_failure)
             } finally {
                 if (smartConnectJob == currentCoroutineContext()[Job]) {
                     mainViewModel.updateSmartConnect(false)
@@ -475,7 +456,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun startV2Ray() {
         if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
-            toast(R.string.title_file_chooser)
+            mainViewModel.updateSmartConnect(false, failed = true)
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN

@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.util.Utils
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
 import com.v2ray.ang.handler.SubscriptionValidityLabel
@@ -207,6 +206,7 @@ fun MainScreen(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             MainDrawerContent(
                 drawerState = drawerState,
@@ -257,8 +257,9 @@ fun MainScreen(
                             val pointer = event.changes.first()
                             val movement = pointer.position - down.position
                             if (abs(movement.x) >= threshold && abs(movement.x) > 1.2f * abs(movement.y)) {
-                                val toManual = movement.x > 0
-                                if (manualMode != toManual) {
+                                val toManual = movement.x < 0
+                                val canReturnToAuto = pagerState.currentPage == 0 && !pagerState.isScrollInProgress
+                                if (toManual && !manualMode || !toManual && manualMode && canReturnToAuto) {
                                     pointer.consume()
                                     manualMode = toManual
                                 }
@@ -284,12 +285,9 @@ fun MainScreen(
                         modifier = Modifier.weight(1f).then(modeGesture)
                             .padding(bottom = innerPadding.calculateBottomPadding()),
                     ) {
-                        if (selectedGroup != null && usage != null) {
+                        if (usage != null) {
                             SubscriptionInfoCard(
                                 info = usage,
-                                fallbackTitle = selectedGroup.remarks,
-                                onOpenLink = { Utils.openUri(context, it) },
-                                onRefresh = { onAction(MainAction.UpdateGroupSubscription(selectedGroup.id)) },
                                 modifier = Modifier.padding(top = 26.dp),
                             )
                         }

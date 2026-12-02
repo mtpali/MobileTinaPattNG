@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="routing_bypass_ir_domains">عبور مستقیم دامنه‌های ir.</string>
-    <string name="routing_bypass_ir_domains_summary">اتصال مستقیم به سایت‌های ir. با تشخیص دامنه برای مسیریابی</string>
-</resources>

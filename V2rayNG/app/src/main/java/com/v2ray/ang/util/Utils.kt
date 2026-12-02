@@ -2,8 +2,10 @@ package com.v2ray.ang.util
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.LocaleList
 import android.provider.Settings
 import android.util.Base64
@@ -263,6 +265,17 @@ object Utils {
             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to open URI", e)
+        }
+    }
+
+    fun openTelegram(context: Context, channelUrl: String) {
+        val channel = Uri.parse(channelUrl).lastPathSegment.orEmpty()
+        if (channel.isEmpty()) return
+        val telegram = Uri.Builder().scheme("tg").authority("resolve").appendQueryParameter("domain", channel).build()
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, telegram))
+        } catch (_: ActivityNotFoundException) {
+            openUri(context, channelUrl)
         }
     }
 

@@ -216,7 +216,6 @@ class MainViewModel(
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
                 val measureOnConnect = uiState.value.smartConnecting
-                toastSuccess(R.string.toast_services_success)
                 updateRunningState(true)
                 updateSmartConnect(false, failed = false)
                 // A single server can connect without a selection probe. Measure it after startup.
@@ -224,13 +223,6 @@ class MainViewModel(
             }
 
             is MainServiceEvent.StateStartFailure -> {
-                // The daemon attaches a reason only when it is a localized resource string, e.g.
-                // the Aether core stopping or missing on this ABI; the generic text is the fallback.
-                if (!event.message.isNullOrBlank()) {
-                    toastError(event.message)
-                } else {
-                    toastError(R.string.toast_services_failure)
-                }
                 updateRunningState(false)
                 updateSmartConnect(false, failed = true)
             }

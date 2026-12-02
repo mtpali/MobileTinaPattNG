@@ -9,4 +9,6 @@
     <color name="mobiletina_mode_text_selected">#FFFFFF</color>
     <color name="mobiletina_mode_text_unselected">#5F636D</color>
     <color name="mobiletina_mode_stroke">#DDE0E7</color>
+    <color name="mobiletina_subscription_progress_indicator">#54545A</color>
+    <color name="mobiletina_subscription_progress_track">#C8C8C8</color>
 </resources>

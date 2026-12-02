@@ -235,10 +235,6 @@
         <activity
             android:name=".ui.mobile.AboutActivity"
             android:exported="false" />
-        <activity
-            android:name=".ui.TranslatorsActivity"
-            android:exported="false" />
-
         <service
             android:name=".service.CoreVpnService"
             android:enabled="true"
@@ -374,6 +370,28 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/cache_paths" />
         </provider>
+
+        <activity
+            android:name=".ui.WidgetPermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:process=":daemon"
+            android:theme="@style/AppThemeDayNight.NoActionBar.Translucent" />
+        <receiver
+            android:name=".receiver.WidgetProvider"
+            android:exported="false"
+            android:label="@string/app_widget_name"
+            android:process=":daemon">
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/app_widget_provider" />
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="${applicationId}.action.activity" />
+            </intent-filter>
+        </receiver>
 
     </application>
 
