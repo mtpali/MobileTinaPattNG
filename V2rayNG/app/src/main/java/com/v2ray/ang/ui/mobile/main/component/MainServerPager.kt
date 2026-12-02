@@ -412,7 +412,7 @@ private fun ServerListItem(
     actions: ServerRowActions
 ) {
     val testResult = when {
-        row.testDelayMillis < 0L -> stringResource(R.string.product_ping_unavailable)
+        row.testDelayMillis < 0L -> stringResource(R.string.product_ping_inactive)
         row.testDelayMillis > 0L -> stringResource(R.string.server_test_delay_value, row.testDelayMillis)
         else -> null
     }
@@ -434,6 +434,7 @@ private fun ServerListItem(
         Text(
             row.remarks,
             Modifier.weight(1f),
+            color = colors.onSurface,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -449,7 +450,7 @@ private fun ServerListItem(
         }
         if (row.actionAllowed) {
             IconButton(onClick = { actions.more(row.guid, row.profile) }) {
-                Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
+                Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more), tint = colors.onSurface)
             }
         }
     }

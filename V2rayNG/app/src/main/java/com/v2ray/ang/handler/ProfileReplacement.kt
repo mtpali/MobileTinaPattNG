@@ -92,6 +92,16 @@ internal object ProfileReplacement {
         }.keys.toList()
     }
 
+    /** A download can recreate timestamps or arrive in a different order without changing any saved profile. */
+    fun hasSameSubscriptionProfiles(
+        stored: List<Pair<ProfileItem, String?>>,
+        incoming: List<Pair<ProfileItem, String?>>,
+    ): Boolean {
+        val storedConfigs = stored.groupingBy { (profile, raw) -> profile.copy(addedTime = 0L) to raw }.eachCount()
+        val incomingConfigs = incoming.groupingBy { (profile, raw) -> profile.copy(addedTime = 0L) to raw }.eachCount()
+        return storedConfigs == incomingConfigs
+    }
+
     private fun isSameText(left: String?, right: String?): Boolean {
         if (left.isNullOrBlank() || right.isNullOrBlank()) return false
         return left.trim().equals(right.trim(), ignoreCase = true)

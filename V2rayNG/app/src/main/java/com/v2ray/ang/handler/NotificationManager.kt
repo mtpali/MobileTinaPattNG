@@ -67,8 +67,12 @@ object NotificationManager {
 
     private fun notificationView(packageName: String, layout: Int) = RemoteViews(packageName, layout).apply {
         setTextViewText(R.id.notification_profile, notificationTitle)
-        // SystemUI inflates this view with its own font scale. Keep the stop label within its button.
+        // SystemUI supplies the font scale to Android 10+ RemoteViews, so keep these rows sized in dp.
+        setTextViewTextSize(R.id.notification_profile, TypedValue.COMPLEX_UNIT_DIP, 12f)
         setTextViewTextSize(R.id.notification_stop_label, TypedValue.COMPLEX_UNIT_DIP, 12f)
+        if (layout == R.layout.notification_vpn_expanded) {
+            setTextViewTextSize(R.id.notification_traffic, TypedValue.COMPLEX_UNIT_DIP, 10f)
+        }
         setOnClickPendingIntent(R.id.notification_stop, stopPendingIntent)
     }
 

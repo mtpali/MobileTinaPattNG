@@ -80,11 +80,11 @@ internal fun SubscriptionInfoCard(info: SubscriptionUsageInfo, modifier: Modifie
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(days, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                Text(days, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 Text(
                     text = stringResource(R.string.sub_info_traffic, stats.usedBytes.toTrafficString(), total),
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.End,
                 )
