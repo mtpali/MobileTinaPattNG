@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.system.OsConstants
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
@@ -46,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
+import libv2ray.Libv2ray
 import libv2ray.ProcessFinder
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
@@ -56,7 +58,7 @@ object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
-    private var currentConfig: ProfileItem? = null
+    @Volatile private var currentConfig: ProfileItem? = null
 
     /** The Aether core the running configuration depends on, null when it has no Aether outbound. */
     private var currentAether: AetherCore? = null
@@ -67,6 +69,10 @@ object CoreServiceManager {
     @Volatile
     private var networkMonitor: NetworkMonitor? = null
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val amneziaResumePolicy = AmneziaResumePolicy()
+    private val amneziaRecoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var amneziaRecoveryJob: Job? = null
+    private val amneziaRecoveryLock = Any()
 
     /** Owns the Aether warm-up wait; cancelled on every start and stop so a stale wait cannot report. */
     private val aetherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -439,6 +445,9 @@ object CoreServiceManager {
 
         networkMonitor?.unregister()
         networkMonitor = null
+        amneziaRecoveryJob?.cancel()
+        amneziaRecoveryJob = null
+        amneziaResumePolicy.reset()
         currentVpnInterface = null
         // First, so that nothing further down posts the notification again: the proxy-only and the
         // root service tear down in onDestroy, out of the foreground already, where a post outlives them.
@@ -518,6 +527,33 @@ object CoreServiceManager {
      * stop unregisters and clears the monitor and a new start brings its own, so a handover of an earlier
      * monitor reloads nothing; a stop that comes during the reload is told by goesOn and afterwards.
      */
+    private fun requestAmneziaResume() {
+        val monitor = networkMonitor ?: return
+        if (currentConfig?.isAmneziaWG != true) return
+        amneziaRecoveryJob?.cancel()
+        amneziaRecoveryJob = amneziaRecoveryScope.launch {
+            kotlinx.coroutines.delay(750L)
+            ensureActive()
+            refreshAmneziaBindings(monitor)
+        }
+    }
+
+    private fun refreshAmneziaBindings(monitor: NetworkMonitor, duringHandover: Boolean = false): Boolean =
+        synchronized(amneziaRecoveryLock) {
+            if (networkMonitor !== monitor || currentConfig?.isAmneziaWG != true ||
+                !isRunning() || (!duringHandover && isReloading)
+            ) return@synchronized false
+
+            try {
+                Libv2ray.refreshAmneziaBindings()
+                true
+            } catch (error: Exception) {
+                val mode = getService()?.javaClass?.simpleName
+                LogUtil.w(AppConfig.TAG, "AmneziaWG: $mode refresh bindings, guid=${MmkvManager.getSelectServer()}", error)
+                false
+            }
+        }
+
     private fun claimReload(askedBy: NetworkMonitor): Boolean =
         ReloadOutcome.handoverReloads(askedBy, current = networkMonitor, coreRunning = isRunning(), reloading = isReloading)
             .also { if (it) isReloading = true }
@@ -539,16 +575,21 @@ object CoreServiceManager {
         }
 
         try {
-            val tunFd = currentVpnInterface
+            // AmneziaWG can rebind its protected UDP sockets without replacing Xray or the TUN.
+            // If that fails, fall back to PattNG's normal reload while this monitor still owns it.
+            if (refreshAmneziaBindings(askedBy, duringHandover = true)) {
+                LogUtil.i(AppConfig.TAG, "StartCore-Manager: AmneziaWG bindings refreshed")
+            } else if (networkMonitor === askedBy) {
+                val tunFd = currentVpnInterface
+                connectionTestScope.coroutineContext.cancelChildren()
+                LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
-            connectionTestScope.coroutineContext.cancelChildren()
-            LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
-
-            coreController.stopLoop()
-            if (launchCore(service, tunFd, isReload = true, goesOn = { ReloadOutcome.goesOn(askedBy = askedBy, current = networkMonitor) })) {
-                LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
-            } else {
-                LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload given up, the service was stopped while the configuration was built or the Aether ports were checked")
+                coreController.stopLoop()
+                if (launchCore(service, tunFd, isReload = true, goesOn = { ReloadOutcome.goesOn(askedBy = askedBy, current = networkMonitor) })) {
+                    LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
+                } else {
+                    LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload given up, the service was stopped while the configuration was built or the Aether ports were checked")
+                }
             }
         } catch (e: Exception) {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
@@ -902,11 +943,13 @@ object CoreServiceManager {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Screen off")
+                    amneziaResumePolicy.screenOff(SystemClock.elapsedRealtime())
                     NotificationManager.stopSpeedNotification()
                 }
 
                 Intent.ACTION_SCREEN_ON -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Screen on")
+                    if (amneziaResumePolicy.screenOn(SystemClock.elapsedRealtime())) requestAmneziaResume()
                     NotificationManager.startSpeedNotification()
                 }
             }
