@@ -987,10 +987,20 @@ object MmkvManager {
      * profiles the update stored for it go too: none stays selected, their list is emptied, then their payloads go.
      * Whether it is still stored; a refused write is logged.
      */
-    fun finishSubscriptionUpdate(subId: String, time: Long, usageInfo: SubscriptionUsageInfo?): Boolean = withProfileIndexLock {
+    internal fun finishSubscriptionUpdate(
+        subId: String,
+        time: Long,
+        usageInfo: SubscriptionUsageInfo?,
+        customExpiry: CustomSubscriptionExpiry? = null,
+    ): Boolean = withProfileIndexLock {
         val stored = changeStoredSubscription(subId, "with its update time", newIfUnreadable = false) { item ->
             item.lastUpdated = time
             item.usageInfo = usageInfo
+            item.trafficUploadBytes = usageInfo?.upload
+            item.trafficDownloadBytes = usageInfo?.download
+            item.trafficTotalBytes = usageInfo?.total
+            item.expireEpochSeconds = usageInfo?.expire
+            if (customExpiry != null) item.commentExpireEpochSeconds = customExpiry.epochSeconds
             true
         }
         if (stored != null) return@withProfileIndexLock true
@@ -1007,6 +1017,13 @@ object MmkvManager {
         }
         removeProfilePayloads(serverList)
         false
+    }
+
+    internal fun updateCustomExpiry(subId: String, expiry: CustomSubscriptionExpiry) = withProfileIndexLock {
+        changeStoredSubscription(subId, "with its custom expiry", newIfUnreadable = false) { item ->
+            item.commentExpireEpochSeconds = expiry.epochSeconds
+            true
+        }
     }
 
     /**
