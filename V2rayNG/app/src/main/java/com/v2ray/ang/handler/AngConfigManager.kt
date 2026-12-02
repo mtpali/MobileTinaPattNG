@@ -206,6 +206,16 @@ object AngConfigManager {
                 count = parseCustomConfigServer(normalizedServer, subid, append, generation)
             }
 
+            if (count > 0) {
+                val customExpiry = CustomSubscriptionExpiry.parse(normalizedServer)
+                    ?: CustomSubscriptionExpiry.parse(Utils.decode(normalizedServer))
+                if (customExpiry != null) {
+                    MmkvManager.withDataGeneration(generation) {
+                        MmkvManager.updateCustomExpiry(subid.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID }, customExpiry)
+                    }
+                }
+            }
+
             var countSub = parseBatchSubscription(normalizedServer, generation)
             if (countSub <= 0) {
                 countSub = parseBatchSubscription(Utils.decode(normalizedServer), generation)
@@ -577,8 +587,10 @@ object AngConfigManager {
                 // PattNG: the time and the usage info go onto the subscription as stored now, which keeps what an edit
                 // wrote during the download; one removed meanwhile is not listed again, and the profiles just stored for
                 // it go with it.
+                val customExpiry = CustomSubscriptionExpiry.parse(configText)
+                    ?: CustomSubscriptionExpiry.parse(Utils.decode(configText))
                 val stored = MmkvManager.withDataGeneration(generation) {
-                    MmkvManager.finishSubscriptionUpdate(it.guid, it.subscription.lastUpdated, it.subscription.usageInfo)
+                    MmkvManager.finishSubscriptionUpdate(it.guid, it.subscription.lastUpdated, usageInfo, customExpiry)
                 }
                 if (stored != true) {
                     LogUtil.i(AppConfig.TAG, "Subscription removed during its update: ${it.guid}")

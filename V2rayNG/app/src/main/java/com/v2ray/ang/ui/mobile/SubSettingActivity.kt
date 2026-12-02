@@ -292,7 +292,7 @@ fun SubSettingScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val usageInfo = subCache.subscription.usageInfo
+                                val usageInfo = subCache.subscription.usageInfoForDisplay()
                                 if (usageInfo != null) {
                                     val totalText = if (usageInfo.total > 0L) {
                                         usageInfo.total.toTrafficString()
