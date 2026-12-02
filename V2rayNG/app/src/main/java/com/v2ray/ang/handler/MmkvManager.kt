@@ -96,8 +96,11 @@ object MmkvManager {
         }
     }
 
-    internal fun dataResetInProgress(): Boolean =
-        (settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) - SystemClock.elapsedRealtime()) in 1L..RESET_LEASE_DURATION_MS
+    internal fun dataResetInProgress(): Boolean {
+        val leaseUntil = settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL)
+        if (leaseUntil <= 0L) return false
+        return (leaseUntil - SystemClock.elapsedRealtime()) in 1L..RESET_LEASE_DURATION_MS
+    }
 
     internal fun dataWriteGeneration(): Long = settingsStorage.decodeLong(KEY_DATA_WRITE_GENERATION)
 
