@@ -1,7 +1,9 @@
 package com.v2ray.ang.ui.mobile.main
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -60,6 +62,7 @@ import com.v2ray.ang.ui.mobile.main.component.MainScreen
 import com.v2ray.ang.ui.mobile.SubSettingActivity
 import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.ui.tv.main.TvMainActivity
+import com.v2ray.ang.ui.q
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.readBytesLimited
@@ -241,11 +244,23 @@ open class MainActivity : HelperBaseComponentActivity() {
                 return
             }
             MainDestination.TelegramChannel -> {
-                Utils.openUri(this, AppConfig.TG_CHANNEL_URL)
+                openDeveloperTelegram()
                 return
             }
         }
         settingsActivityLauncher.launch(intent)
+    }
+
+    private fun openDeveloperTelegram() {
+        val channelUrl = q.a(3)
+        val channel = Uri.parse(channelUrl).lastPathSegment.orEmpty()
+        if (channel.isEmpty()) return
+        val telegram = Uri.Builder().scheme("tg").authority("resolve").appendQueryParameter("domain", channel).build()
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, telegram))
+        } catch (_: ActivityNotFoundException) {
+            Utils.openUri(this, channelUrl)
+        }
     }
 
     private fun resetVpnData() {

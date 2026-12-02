@@ -1,6 +1,7 @@
 package com.v2ray.ang
 
 import android.app.Application
+import com.v2ray.ang.util.MobileTinaIntegrityGuard
 import android.content.Context
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -35,6 +36,7 @@ class AngApplication : Application() {
      */
     override fun onCreate() {
         super.onCreate()
+        MobileTinaIntegrityGuard.verify(this)
 
         MmkvManager.initialize(this)
 
