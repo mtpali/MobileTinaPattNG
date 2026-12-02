@@ -21,9 +21,14 @@ android {
         versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.3"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
+        val fatApkAbis = (properties["FAT_APK_ABIS"] as? String)?.split(';').orEmpty()
+        if (fatApkAbis.isNotEmpty()) {
+            require(abiFilterList.isNullOrEmpty()) { "Use FAT_APK_ABIS or ABI_FILTERS, not both" }
+            ndk { abiFilters.addAll(fatApkAbis) }
+        }
         splits {
             abi {
-                isEnable = true
+                isEnable = fatApkAbis.isEmpty()
                 reset()
                 if (!abiFilterList.isNullOrEmpty()) {
                     include(*abiFilterList.toTypedArray())
@@ -35,7 +40,7 @@ android {
                         "x86"
                     )
                 }
-                isUniversalApk = abiFilterList.isNullOrEmpty()
+                isUniversalApk = fatApkAbis.isEmpty() && abiFilterList.isNullOrEmpty()
             }
         }
 
