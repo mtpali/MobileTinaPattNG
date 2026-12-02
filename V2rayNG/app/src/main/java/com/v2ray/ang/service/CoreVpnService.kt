@@ -70,6 +70,10 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (MmkvManager.dataResetInProgress()) {
+            stopService()
+            return START_NOT_STICKY
+        }
         if (stopping) return START_NOT_STICKY
         if (smartConnect.consumeStartCommand(intent, { stopAllService() }) {
                 CoreServiceManager.isServiceRunning() && tun2SocksService?.isTun2SocksRunning() == true

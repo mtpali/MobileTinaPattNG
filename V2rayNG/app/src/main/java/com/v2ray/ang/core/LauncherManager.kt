@@ -80,6 +80,7 @@ object LauncherManager {
 
     @Throws(Exception::class)
     private fun startContextService(context: Context) {
+        check(!MmkvManager.dataResetInProgress()) { context.getString(R.string.toast_failure) }
         // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
         // The check is performed in CoreServiceManager when the service starts in the daemon process.
 
@@ -127,6 +128,7 @@ object LauncherManager {
             action = if (toggle) SmartConnectServiceDelegate.ACTION_SMART_TOGGLE else SmartConnectServiceDelegate.ACTION_SMART_START
         }
         try {
+            check(!MmkvManager.dataResetInProgress()) { context.getString(R.string.toast_failure) }
             startForegroundCommand(context, intent)
         } catch (error: Exception) {
             LogUtil.w(AppConfig.TAG, "Smart Connect: ${intent.component?.shortClassName} foreground start failed", error)

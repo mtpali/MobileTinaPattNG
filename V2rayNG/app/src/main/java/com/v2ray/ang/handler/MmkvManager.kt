@@ -1,6 +1,7 @@
 package com.v2ray.ang.handler
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +54,9 @@ object MmkvManager {
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
+    private const val KEY_DATA_RESET_UNTIL = "DATA_RESET_UNTIL"
+    private const val KEY_DATA_WRITE_GENERATION = "DATA_WRITE_GENERATION"
+    private const val RESET_LEASE_DURATION_MS = 120_000L
 
     private val recoveryHandler = object : MMKVHandler {
         override fun onMMKVCRCCheckFail(mmapID: String) =
@@ -88,6 +92,45 @@ object MmkvManager {
             } finally {
                 mainStorage.unlock()
             }
+        }
+    }
+
+    internal fun dataResetInProgress(): Boolean =
+        (settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) - SystemClock.elapsedRealtime()) in 1L..RESET_LEASE_DURATION_MS
+
+    internal fun dataWriteGeneration(): Long = settingsStorage.decodeLong(KEY_DATA_WRITE_GENERATION)
+
+    internal fun <T> withDataGeneration(generation: Long, block: () -> T): T? = withProfileIndexLock {
+        if (dataResetInProgress() || dataWriteGeneration() != generation) null else block()
+    }
+
+    internal fun beginDataReset(): Long? = withProfileIndexLock {
+        if (dataResetInProgress()) return@withProfileIndexLock null
+        val deadline = SystemClock.elapsedRealtime() + RESET_LEASE_DURATION_MS
+        requireStorageWrite(settingsStorage.encode(KEY_DATA_RESET_UNTIL, deadline), "Failed to start VPN reset")
+        deadline
+    }
+
+    internal fun endDataReset(lease: Long) = withProfileIndexLock {
+        if (settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) == lease) {
+            settingsStorage.removeValueForKey(KEY_DATA_RESET_UNTIL)
+        }
+    }
+
+    internal fun clearProfilesAndSubscriptions(lease: Long) = withProfileIndexLock {
+        check(dataResetInProgress() && settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) == lease)
+        requireStorageWrite(settingsStorage.encode(KEY_DATA_WRITE_GENERATION, dataWriteGeneration() + 1),
+            "Failed to invalidate writes predating VPN reset")
+        withTestResultLock {
+            profileFullStorage.clearAll()
+            serverRawStorage.clearAll()
+            serverAffStorage.clearAll()
+            subStorage.clearAll()
+            val profileKeys = mainStorage.allKeys().orEmpty().filter {
+                it == KEY_SUB_IDS || it == KEY_ANG_CONFIGS || it == KEY_SELECTED_SERVER || it.startsWith(KEY_SUB_SERVER_PREFIX)
+            }
+            mainStorage.removeValuesForKeys(profileKeys.toTypedArray())
+            settingsStorage.removeValueForKey(AppConfig.CACHE_SUBSCRIPTION_ID)
         }
     }
 
@@ -203,7 +246,7 @@ object MmkvManager {
      */
     fun setSelectServer(guid: String) {
         withProfileIndexLock {
-            mainStorage.encode(KEY_SELECTED_SERVER, guid)
+            if (!dataResetInProgress()) mainStorage.encode(KEY_SELECTED_SERVER, guid)
         }
     }
 
@@ -452,6 +495,7 @@ object MmkvManager {
      */
     // User-facing removal is separate from internal subscription replacement and full reset.
     fun encodeUserServerConfig(guid: String, config: ProfileItem, raw: String? = null): String? = withProfileIndexLock {
+        if (dataResetInProgress()) return@withProfileIndexLock null
         if (guid.isNotBlank() && decodeServerConfig(guid) != null && !ProfileActionPolicy.allowsProfile(guid)) return@withProfileIndexLock null
         if (!ProfileActionPolicy.allowsSubscription(config.subscriptionId)) return@withProfileIndexLock null
         if (raw == null) encodeServerConfig(guid, config) else encodeServerConfigWithRaw(guid, config, raw)
@@ -578,12 +622,13 @@ object MmkvManager {
      * @param guid The server GUID.
      * @param testResult The test delay in milliseconds.
      */
-    fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
+    fun encodeServerTestDelayMillis(guid: String, testResult: Long, generation: Long? = null) {
         if (guid.isBlank()) {
             return
         }
         // PattNG: under the lock of the test results, see withTestResultLock; a write the storage refused is logged.
         withTestResultLock {
+            if (generation != null && (dataResetInProgress() || dataWriteGeneration() != generation)) return
             val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
             aff.testDelayMillis = testResult
             if (!serverAffStorage.encode(guid, JsonUtil.toJson(aff))) {
@@ -812,6 +857,7 @@ object MmkvManager {
      * back as it was stored, which, refused too, is logged.
      */
     fun tryEncodeUserSubscription(guid: String, edit: (SubscriptionItem) -> Unit): String? = withProfileIndexLock {
+        if (dataResetInProgress()) return@withProfileIndexLock null
         val existing = guid.takeIf { it.isNotBlank() }?.let(::decodeSubscription)
         if (guid.isNotBlank() && (existing == null || !ProfileActionPolicy.allows(existing))) return@withProfileIndexLock null
         val item = existing ?: SubscriptionItem()

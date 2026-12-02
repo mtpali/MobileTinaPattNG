@@ -117,6 +117,7 @@ class CoreTestService : Service() {
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
         LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
 
+        val dataGeneration = MmkvManager.dataWriteGeneration()
         val guidsList = when {
             message.serverGuids.isNotEmpty() -> message.serverGuids
             message.subscriptionId.isNotEmpty() -> MmkvManager.decodeServerList(message.subscriptionId)
@@ -133,7 +134,7 @@ class CoreTestService : Service() {
                 onEvent = { event ->
                     mainHandler.post {
                         if (activeWorkers.containsKey(worker)) {
-                            handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
+                            handleWorkerEvent(event, message, requestId, dataGeneration) { activeWorkers.remove(worker) }
                         }
                     }
                 }
@@ -152,14 +153,14 @@ class CoreTestService : Service() {
         }
     }
 
-    private fun handleWorkerEvent(event: RealPingEvent, message: TestServiceMessage, requestId: String, onWorkerDone: () -> Unit) {
+    private fun handleWorkerEvent(event: RealPingEvent, message: TestServiceMessage, requestId: String, dataGeneration: Long, onWorkerDone: () -> Unit) {
         when (event) {
             is RealPingEvent.Progress -> {
                                 MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_NOTIFY, event.text, requestId)
             }
 
             is RealPingEvent.Result -> {
-                MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis, dataGeneration)
                 MessageHelper.sendMsg2UI(
                     this,
                     AppConfig.MSG_MEASURE_CONFIG_SUCCESS,

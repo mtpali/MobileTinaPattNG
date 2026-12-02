@@ -249,6 +249,7 @@ class SubscriptionUpdateService : Service() {
             content = sub.subscription.remarks
         )
 
+        val dataGeneration = MmkvManager.dataWriteGeneration()
         val guids = MmkvManager.decodeServerList(subId)
         if (guids.isNotEmpty()) {
             lateinit var worker: RealPingWorkerService
@@ -256,7 +257,7 @@ class SubscriptionUpdateService : Service() {
                 context = this,
                 guids = guids,
                 onEvent = { event ->
-                    handleWorkerEvent(event, sub.subscription.remarks) {
+                    handleWorkerEvent(event, sub.subscription.remarks, dataGeneration) {
                         testPhases.finish(worker)
                     }
                 }
@@ -270,7 +271,7 @@ class SubscriptionUpdateService : Service() {
         return true
     }
 
-    private fun handleWorkerEvent(event: RealPingEvent, remarks: String, onWorkerDone: () -> Unit) {
+    private fun handleWorkerEvent(event: RealPingEvent, remarks: String, dataGeneration: Long, onWorkerDone: () -> Unit) {
         when (event) {
             is RealPingEvent.Progress -> {
                 val notificationText = getString(
@@ -287,7 +288,7 @@ class SubscriptionUpdateService : Service() {
             }
 
             is RealPingEvent.Result -> {
-                MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis, dataGeneration)
             }
 
             is RealPingEvent.Finish -> {
