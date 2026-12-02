@@ -25,12 +25,12 @@ jobs:
             product: MobileTina
             label: فیلترشکن
             package: com.pattng.mobiletina
-            sha: 0fa10ba697a771d940680f49c88c02481576d54e
+            sha: 549417864d7a7af26aeb99a8e635fa941b0f3e17
           - edition: alimtp
             product: AliMTP
             label: VPN
             package: com.pattng.alimtp
-            sha: 9d016f43926530d23ed13a327bd0715a62abce51
+            sha: f269dcfe8872b1e65824773ba944dfba2841e04c
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -218,7 +218,7 @@ jobs:
             grep -Fx "application-label:'$APPLICATION_LABEL'" "$output_dir/$distribution-badging.txt"
             test "$("$apk_analyzer" manifest min-sdk "$output")" = '29'
             test "$("$apk_analyzer" manifest debuggable "$output")" = 'false'
-            cp "app/build/outputs/mapping/$distribution"Release/mapping.txt "$output_dir/$distribution-mapping.txt"
+            test -s "app/build/outputs/mapping/$distribution"Release/mapping.txt
             python3 ../scripts/verify-packaged-native.py app/libs/libv2ray.aar \
               "$output" "$output_dir/$distribution-native.json"
           done
