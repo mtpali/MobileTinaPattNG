@@ -23,12 +23,14 @@ jobs:
         include:
           - edition: mobiletina
             product: MobileTina
-            package: com.v2ray.mobiletina
-            sha: cfea2fcc6ddca10bb48fe403316508b9325fe509
+            label: فیلترشکن
+            package: com.pattng.mobiletina
+            sha: 8671529b1f6e4465905986760e45c2e685504886
           - edition: alimtp
             product: AliMTP
-            package: com.v2ray.alimtp
-            sha: 76a83647457065e5a2710aa5697a253dc2cdaaae
+            label: VPN
+            package: com.pattng.alimtp
+            sha: b23f5793618742812b16468889e2e64bb7d2e5b4
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -143,6 +145,7 @@ jobs:
         env:
           PRODUCT: ${{ matrix.product }}
           APPLICATION_ID: ${{ matrix.package }}
+          APPLICATION_LABEL: ${{ matrix.label }}
         run: |
           set -euo pipefail
           sdk_tools="$ANDROID_HOME/build-tools/37.0.0"
@@ -162,6 +165,7 @@ jobs:
             if [[ "$distribution" == fdroid ]]; then expected="$expected.fdroid"; fi
             "$sdk_tools/aapt2" dump badging "$output" > "test-apks/$distribution-badging.txt"
             grep -F "package: name='$expected'" "test-apks/$distribution-badging.txt"
+            grep -Fx "application-label:'$APPLICATION_LABEL'" "test-apks/$distribution-badging.txt"
             min_sdk="$("$apk_analyzer" manifest min-sdk "$output")"
             echo "$distribution minimum SDK: $min_sdk"
             test "$min_sdk" = '29'
@@ -176,6 +180,7 @@ jobs:
         env:
           PRODUCT: ${{ matrix.product }}
           APPLICATION_ID: ${{ matrix.package }}
+          APPLICATION_LABEL: ${{ matrix.label }}
         run: |
           set -euo pipefail
           sdk_tools="$ANDROID_HOME/build-tools/37.0.0"
@@ -209,6 +214,8 @@ jobs:
             expected="$APPLICATION_ID"
             if [[ "$distribution" == fdroid ]]; then expected="$expected.fdroid"; fi
             test "$("$apk_analyzer" manifest application-id "$output")" = "$expected"
+            "$sdk_tools/aapt2" dump badging "$output" > "$output_dir/$distribution-badging.txt"
+            grep -Fx "application-label:'$APPLICATION_LABEL'" "$output_dir/$distribution-badging.txt"
             test "$("$apk_analyzer" manifest min-sdk "$output")" = '29'
             test "$("$apk_analyzer" manifest debuggable "$output")" = 'false'
             cp "app/build/outputs/mapping/$distribution"Release/mapping.txt "$output_dir/$distribution-mapping.txt"
