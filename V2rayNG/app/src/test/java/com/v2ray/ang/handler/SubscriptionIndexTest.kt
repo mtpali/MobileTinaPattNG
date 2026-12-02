@@ -140,8 +140,13 @@ class SubscriptionIndexTest {
             profileValues[it.getArgument(0)] = it.getArgument(1)
             true
         }
-        whenever(settings.decodeLong("DATA_RESET_UNTIL")).thenReturn(1_000L)
-        whenever(settings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(true)
+        // MmkvManager retains whichever settings handle was initialized first in this test JVM.
+        val boundSettings = MmkvManager::class.java.getDeclaredMethod("getSettingsStorage").run {
+            isAccessible = true
+            invoke(MmkvManager) as MMKV
+        }
+        whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(1_000L)
+        whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(true)
         try {
             mockStatic(SystemClock::class.java).use { clock ->
                 clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenReturn(100L)
@@ -160,8 +165,8 @@ class SubscriptionIndexTest {
             assertEquals("marker", MmkvManager.getSelectServer())
             verify(profiles).removeValuesForKeys(arrayOf("normal"))
         } finally {
-            whenever(settings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
-            whenever(settings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(false)
+            whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+            whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(false)
         }
     }
 
