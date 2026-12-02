@@ -11,6 +11,7 @@ import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
+import com.v2ray.ang.util.LogUtil
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -793,7 +794,9 @@ class SubscriptionIndexTest {
         tested("p1", 100)
         doReturn(false).whenever(affiliations).encode(any<String>(), any<String>())
 
-        // Explicitly enable error logging; do not inherit another test's cached log level.
+        // Use the test's log level, then restore the value shared by the test JVM.
+        val logLevel = LogUtil::class.java.getDeclaredField("cachedMinPriority").apply { isAccessible = true }
+        val levelBefore = logLevel.getInt(null)
         whenever(settings.decodeString(AppConfig.PREF_LOGLEVEL, "warning")).thenReturn("error")
         LogUtil.refreshLogLevel()
         try {
@@ -805,7 +808,7 @@ class SubscriptionIndexTest {
             }
         } finally {
             whenever(settings.decodeString(AppConfig.PREF_LOGLEVEL, "warning")).thenReturn("warning")
-            LogUtil.refreshLogLevel()
+            logLevel.setInt(null, levelBefore)
         }
         assertFalse(affiliationValues.containsKey("p2"))
         assertEquals(100L, JsonUtil.fromJson(affiliationValues.getValue("p1"), ServerAffiliationInfo::class.java)?.testDelayMillis)

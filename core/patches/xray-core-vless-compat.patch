@@ -1,9 +1,6 @@
 --- a/infra/conf/xray.go
 +++ b/infra/conf/xray.go
-@@ -251,14 +251,9 @@
- 		return nil
- 	}
- 
+@@ -231,8 +231,2 @@
 -	if vlessCfg, ok := rawConfig.(*VLessOutboundConfig); ok {
 -		if vlessCfg.Encryption != "" && vlessCfg.Encryption != "none" {
 -			return nil
@@ -12,22 +9,12 @@
 -			return errors.New("vless without TLS or other encryption is prohibited unless the server address is a private IP or domain")
 -		}
 -	}
-+	// PattNG already permits plaintext VLESS. Keep that behavior while restoring
-+	// MobileTina/AliMTP's separate Trojan transport-security policy.
-+	// VLESS Build still validates encryption/flow; TLS/REALITY are untouched.
- 
- 	if tjCfg, ok := rawConfig.(*TrojanClientConfig); ok {
- 		if requiresTransportSecurity(tjCfg.Servers[0].Address) {
-@@ -398,9 +393,9 @@
- 	if err := validateXDrive(ts, senderSettings.StreamSettings, senderSettings.MultiplexSettings, nil); err != nil {
- 		return nil, err
- 	}
++	// Preserve PattNG's plain VLESS compatibility while enforcing the Trojan policy.
++	// VLESS Build still validates encryption and flow, and XDrive checks remain separate.
+@@ -384,3 +378,3 @@
 -	//if err := validateOutboundTransportSecurity(rawConfig, senderSettings); err != nil {
 -	//	return nil, err
 -	//}
 +	if err := validateOutboundTransportSecurity(rawConfig, senderSettings); err != nil {
 +		return nil, err
 +	}
- 
- 	if _, ok := ts.(*masque.ClientConfig); !ok && senderSettings.StreamSettings != nil && senderSettings.StreamSettings.ProtocolName == "masque" {
- 		return nil, errors.New("the masque transport can only be used by the masque outbound")
