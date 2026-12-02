@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,12 +31,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.TranslatorsActivity
+import com.v2ray.ang.ui.q
+import com.v2ray.ang.util.Utils
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
 import com.v2ray.ang.ui.mobile.compose.VersionInfoBlock
 import com.v2ray.ang.vm.AboutViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AboutActivity : BaseComponentActivity() {
 
@@ -65,12 +70,15 @@ fun AboutScreen(
 ) {
     val context = LocalContext.current
     var showOssDialog by remember { mutableStateOf(false) }
+    val brand by produceState<List<String>>(emptyList()) {
+        value = withContext(Dispatchers.IO) { (0..8).map(q::a) }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             AppTopBar(
-                title = stringResource(R.string.title_about),
+                title = stringResource(R.string.product_about),
                 onBackClick = onBackClick
             )
         }
@@ -81,6 +89,20 @@ fun AboutScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
         ) {
+            if (brand.isNotEmpty()) {
+                Text(
+                    brand[8],
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                brand.take(4).forEachIndexed { index, url ->
+                    SettingsMenuItem(
+                        icon = painterResource(if (index == 3) R.drawable.ic_telegram_24dp else R.drawable.ic_about_24dp),
+                        title = brand[4 + index],
+                        onClick = { Utils.openUri(context, url) },
+                    )
+                }
+            }
             SettingsMenuItem(
                 icon = painterResource(R.drawable.ic_source_code_24dp),
                 title = stringResource(R.string.title_source_code),

@@ -1,6 +1,8 @@
 package com.v2ray.ang.ui.mobile.main
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -20,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.ProfileActionPolicy
@@ -33,6 +36,7 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MobileTinaResetManager
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
@@ -58,6 +62,7 @@ import com.v2ray.ang.ui.mobile.server.ServerVmessActivity
 import com.v2ray.ang.ui.mobile.server.ServerWireguardActivity
 import com.v2ray.ang.ui.mobile.SettingsActivity
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
+import com.v2ray.ang.ui.mobile.main.component.FirstUseNotice
 import com.v2ray.ang.ui.mobile.main.component.MainScreen
 import com.v2ray.ang.ui.mobile.SubSettingActivity
 import com.v2ray.ang.ui.mobile.UserAssetActivity
@@ -75,10 +80,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val FIRST_USE_NOTICE_SEEN = "product_first_use_notice_seen"
+private const val FIRST_USE_PERMISSIONS_DONE = "product_first_use_permissions_done"
+private const val FIRST_USE_SYSTEM_DIALOG = "product_first_use_system_dialog"
+
 open class MainActivity : HelperBaseComponentActivity() {
     private var smartConnectJob: Job? = null
     private var smartPermissionPending = false
     private var resetConfirmationVisible by mutableStateOf(false)
+    private var noticeLinks by mutableStateOf<List<Pair<String, String>>?>(null)
+    private var firstUseSystemDialog = false
+
+    private val firstUseCamera =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestFirstUseVpn() }
+
+    // First-use consent only prepares Android's permission. Connection starts on user action.
+    private val firstUseVpn =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { finishFirstUse() }
 
     /** PattNG: whether this screen hands over to the TV screen, see [televisionDestination]. */
     private var forwardingToTv = false
@@ -148,7 +166,66 @@ open class MainActivity : HelperBaseComponentActivity() {
         }
         mainViewModel.onAction(MainAction.Initialize)
 
-        checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        firstUseSystemDialog = savedInstanceState?.getBoolean(FIRST_USE_SYSTEM_DIALOG) == true
+        if (!firstUseSystemDialog) {
+            lifecycleScope.launch {
+                val seen = withContext(Dispatchers.IO) { MmkvManager.decodeSettingsBool(FIRST_USE_NOTICE_SEEN, false) }
+                if (seen) {
+                    continueFirstUse()
+                } else {
+                    noticeLinks = withContext(Dispatchers.IO) { listOf(q.a(9) to q.a(0), q.a(10) to q.a(1)) }
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(FIRST_USE_SYSTEM_DIALOG, firstUseSystemDialog)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun dismissFirstUseNotice() {
+        if (noticeLinks == null) return
+        noticeLinks = null
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { MmkvManager.encodeSettings(FIRST_USE_NOTICE_SEEN, true) }
+            continueFirstUse()
+        }
+    }
+
+    private suspend fun continueFirstUse() {
+        val done = withContext(Dispatchers.IO) { MmkvManager.decodeSettingsBool(FIRST_USE_PERMISSIONS_DONE, false) }
+        when {
+            done -> checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ->
+                requestFirstUseVpn()
+            else -> {
+                firstUseSystemDialog = true
+                firstUseCamera.launch(Manifest.permission.CAMERA)
+            }
+        }
+    }
+
+    private fun requestFirstUseVpn() {
+        firstUseSystemDialog = false
+        lifecycleScope.launch {
+            val vpnMode = withContext(Dispatchers.IO) { SettingsManager.isVpnMode() }
+            val intent = if (vpnMode) VpnService.prepare(this@MainActivity) else null
+            if (intent == null) {
+                finishFirstUse()
+            } else {
+                firstUseSystemDialog = true
+                firstUseVpn.launch(intent)
+            }
+        }
+    }
+
+    private fun finishFirstUse() {
+        firstUseSystemDialog = false
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { MmkvManager.encodeSettings(FIRST_USE_PERMISSIONS_DONE, true) }
+            checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        }
     }
 
     override fun onStart() {
@@ -169,6 +246,13 @@ open class MainActivity : HelperBaseComponentActivity() {
         if (forwardingToTv) return
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
+        noticeLinks?.let { links ->
+            FirstUseNotice(
+                links = links,
+                onOpen = { url -> Utils.openUri(this, url) },
+                onDismiss = ::dismissFirstUseNotice,
+            )
+        }
         if (resetConfirmationVisible) {
             AlertDialog(
                 onDismissRequest = { resetConfirmationVisible = false },
