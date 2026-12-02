@@ -1,6 +1,6 @@
 # MobileTinaPattNG
 
-Two independent Android editions under development on PattNG 2.4.3. **Work in progress: do not distribute or install as an upgrade.**
+Two independent Android editions under development on PattNG 2.4.3-P77. **Work in progress: do not distribute or install as an upgrade.**
 
 ## Pinned inputs and branches
 
@@ -19,7 +19,25 @@ Two independent Android editions under development on PattNG 2.4.3. **Work in pr
 
 The draft reviews compare each independent edition against the same immutable baseline. Do not merge either into the baseline.
 
-## Current implementation
+## PattNG 2.4.3-P77 checkpoint
+
+Both independent editions now incorporate all source changes between the original [comparison baseline](https://github.com/patterniha/PattNG/commit/8d1e39937c1dfae843277ce0feca7bf96faf702a) and the official [2.4.3-P77 release](https://github.com/patterniha/PattNG/releases/tag/2.4.3-P77) at `3120573a47b79c6b5e9e9da6df36626db83ff33e`. The edition commits add Brazilian Portuguese, TV settings, DNS whitespace normalization, shared dynamic SOCKS port persistence, SNI for certificate fingerprints, asset-screen state restoration, and scroll-to-first after delay sorting. The boot auto-connect option stays absent in both mobile and TV edition settings. The expiry receiver still recovers pending work after boot and package update.
+
+| Edition | Source commit | Minimum Android |
+|---|---|---|
+| MobileTina | [a5009ada](https://github.com/mtpali/MobileTinaPattNG/commit/a5009ada794fea0354ed6171d4317d6a099db4e8) | 10 / API 29 |
+| AliMTP | [af4dd6fb](https://github.com/mtpali/MobileTinaPattNG/commit/af4dd6fbdf6ed6b93776c38e5e828f43fca24951) | 10 / API 29 |
+
+P77 pins AndroidLibXrayLite at `31b8ca3bdab48f1726cbe6951ed83b7edd0a1431` and Xray at `15494e07126ff81ca9fbd898aabfeabb9690aa4e`. The three native patches applied to that exact Xray checkout with zero fuzz. The updated VLESS patch preserves the independent Trojan policy alongside the upstream XDrive validation. The edition ancestry includes the reset lease and stale-write guards, subscription expiry and retirement work, independent artwork and vaults, and AliMTP's daemon-owned Smart Connect and widget.
+
+[Android CI at the P77 source commits](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46867051679)  
+[Dual-ARM APK packaging and signing checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46867055040)
+
+**Not run** — physical-device or emulator acceptance of VPN start, stop, sleep/network recovery, QR and widget interactions, and expiry retirement. The execution workspace has neither a connected Android device nor a KVM-backed emulator. The packaging job uses per-run test signatures for clean-install acceptance. In-place upgrades require the original compatible signing keys.
+
+## Historical checkpoints
+
+### Initial implementation
 
 Both branches contain initial edition identity, APK prefix and update endpoint/asset filtering changes, and a port of the pure subscription display policy with regression test sources. The policy is not yet wired to the new Compose UI.
 
@@ -31,7 +49,7 @@ Validation: [native source tests](https://github.com/mtpali/MobileTinaPattNG/act
 
 [Complete path inventory](migration/path-inventory.tsv) compares four pinned Git trees (642 changed paths). It identifies 86 divergent paths for each edition; these are review candidates, not a count of actual Git merge conflicts.
 
-## Remaining migration gates
+### Initial migration gates
 
 - Native: retain PattNG Aether/Psiphon/other protocols and exact upstream gitlinks; adapt and validate AWG, recovery and narrow VLESS compatibility patches against the new native core. Never replace the new core with the old AAR.
 - Data: preserve MMKV, profile GUIDs, raw/custom JSON, metadata, protected subscription restrictions, expiry/retirement and session limits; port .ir routing and GeoData integrity.
@@ -39,7 +57,7 @@ Validation: [native source tests](https://github.com/mtpali/MobileTinaPattNG/act
 - Security: preserve edition-specific vault context, integrity, signing and R8 contracts; never publish private keys. Minimum API 29 (Android 10) is explicitly approved by the owner; API 26–28 support is no longer a release gate. Historical checkpoints below are retained for audit.
 - Release: build and test both distributions for both editions, native ABI/provenance checks, APK contents/signature and device acceptance. Original compatible signing keys are needed for in-place upgrades. No release until all gates pass.
 
-The latest published PattNG release was 2.4.1-P76; the selected newer development source is 2.4.3. This is a deliberate development baseline, not a claim that 2.4.3 is a published stable release.
+At this initial checkpoint, the published release was 2.4.1-P76 and the migration used the 2.4.3 development checkout.
 
 
 ### Android 8 and Real Delay checkpoint
