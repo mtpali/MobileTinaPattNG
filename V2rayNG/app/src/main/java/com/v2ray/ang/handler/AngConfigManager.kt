@@ -194,19 +194,21 @@ object AngConfigManager {
      * @return A pair containing the number of configurations and subscriptions imported.
      */
     fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
+        val generation = MmkvManager.dataWriteGeneration()
+        if (MmkvManager.dataResetInProgress()) return 0 to 0
         return try {
             val normalizedServer = MobileTinaImportNormalizer.normalize(server)
-            var count = parseBatchConfig(Utils.decode(normalizedServer), subid, append)
+            var count = parseBatchConfig(Utils.decode(normalizedServer), subid, append, generation)
             if (count <= 0) {
-                count = parseBatchConfig(normalizedServer, subid, append)
+                count = parseBatchConfig(normalizedServer, subid, append, generation)
             }
             if (count <= 0) {
-                count = parseCustomConfigServer(normalizedServer, subid, append)
+                count = parseCustomConfigServer(normalizedServer, subid, append, generation)
             }
 
-            var countSub = parseBatchSubscription(normalizedServer)
+            var countSub = parseBatchSubscription(normalizedServer, generation)
             if (countSub <= 0) {
-                countSub = parseBatchSubscription(Utils.decode(normalizedServer))
+                countSub = parseBatchSubscription(Utils.decode(normalizedServer), generation)
             }
             if (countSub > 0) {
                 updateConfigViaSubAll()
@@ -225,7 +227,7 @@ object AngConfigManager {
      * @param servers The servers string.
      * @return The number of subscriptions parsed.
      */
-    private fun parseBatchSubscription(servers: String?): Int {
+    private fun parseBatchSubscription(servers: String?, generation: Long): Int {
         try {
             if (servers == null) {
                 return 0
@@ -236,7 +238,7 @@ object AngConfigManager {
                 .distinct()
                 .forEach { str ->
                     if (Utils.isValidSubUrl(str)) {
-                        count += importUrlAsSubscription(str)
+                        count += MmkvManager.withDataGeneration(generation) { importUrlAsSubscription(str) } ?: 0
                     }
                 }
             return count
@@ -254,7 +256,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseBatchConfig(servers: String?, subid: String, append: Boolean): Int {
+    private fun parseBatchConfig(servers: String?, subid: String, append: Boolean, generation: Long): Int {
         try {
             if (servers == null) {
                 return 0
@@ -285,11 +287,7 @@ object AngConfigManager {
             allConfigs.forEach(TlsSettingsCheck::fixImportedAlpn)
 
             if (allConfigs.isNotEmpty()) {
-                commitProfiles(
-                    configs = allConfigs.map(::ParsedProfile),
-                    subid = subid,
-                    append = append,
-                )
+                if (!commitProfiles(allConfigs.map(::ParsedProfile), subid, append, generation)) return 0
             }
 
             return allConfigs.size
@@ -312,7 +310,8 @@ object AngConfigManager {
         configs: List<ParsedProfile>,
         subid: String,
         append: Boolean,
-    ) {
+        generation: Long,
+    ): Boolean {
         val keyToProfile = linkedMapOf<String, ProfileItem>()
         val rawConfigs = mutableMapOf<String, String>()
 
@@ -322,12 +321,10 @@ object AngConfigManager {
             parsed.rawConfig?.let { raw -> rawConfigs[key] = raw }
         }
 
-        MmkvManager.saveServerProfiles(
-            profiles = keyToProfile,
-            rawConfigs = rawConfigs,
-            subscriptionId = subid,
-            append = append,
-        )
+        return MmkvManager.withDataGeneration(generation) {
+            MmkvManager.saveServerProfiles(keyToProfile, rawConfigs, subid, append)
+            true
+        } ?: false
     }
 
     /**
@@ -338,7 +335,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseCustomConfigServer(server: String?, subid: String, append: Boolean): Int {
+    private fun parseCustomConfigServer(server: String?, subid: String, append: Boolean, generation: Long): Int {
         if (server == null) {
             return 0
         }
@@ -360,8 +357,7 @@ object AngConfigManager {
                             rawConfig = JsonUtil.toJsonPretty(srv) ?: "",
                         )
                     }
-                    commitProfiles(configs, subid, append)
-                    return configs.size
+                    return if (commitProfiles(configs, subid, append, generation)) configs.size else 0
                 }
             } catch (e: ProfileStorageException) {
                 throw e
@@ -374,12 +370,7 @@ object AngConfigManager {
                 val config = CustomFmt.parse(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                commitProfiles(
-                    configs = listOf(ParsedProfile(config, server)),
-                    subid = subid,
-                    append = append,
-                )
-                return 1
+                return if (commitProfiles(listOf(ParsedProfile(config, server)), subid, append, generation)) 1 else 0
             } catch (e: ProfileStorageException) {
                 throw e
             } catch (e: Exception) {
@@ -391,12 +382,7 @@ object AngConfigManager {
                 val (config, rawOutbound) = CustomOutboundFmt.parse(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                commitProfiles(
-                    configs = listOf(ParsedProfile(config, rawOutbound)),
-                    subid = subid,
-                    append = append,
-                )
-                return 1
+                return if (commitProfiles(listOf(ParsedProfile(config, rawOutbound)), subid, append, generation)) 1 else 0
             } catch (e: ProfileStorageException) {
                 throw e
             } catch (e: Exception) {
@@ -408,12 +394,7 @@ object AngConfigManager {
                 val config = WireguardFmt.parseWireguardConfFile(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                commitProfiles(
-                    configs = listOf(ParsedProfile(config, server)),
-                    subid = subid,
-                    append = append,
-                )
-                return 1
+                return if (commitProfiles(listOf(ParsedProfile(config, server)), subid, append, generation)) 1 else 0
             } catch (e: ProfileStorageException) {
                 throw e
             } catch (e: Exception) {
@@ -508,6 +489,10 @@ object AngConfigManager {
      * @return Subscription update result.
      */
     fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
+        val generation = MmkvManager.dataWriteGeneration()
+        if (MmkvManager.dataResetInProgress() || MmkvManager.decodeSubscription(it.guid)?.url != it.subscription.url) {
+            return SubscriptionUpdateResult(skipCount = 1)
+        }
         try {
             // Check if disabled
             if (!it.subscription.enabled) {
@@ -531,7 +516,6 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -585,7 +569,7 @@ object AngConfigManager {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
-            val count = parseConfigViaSub(configText, it.guid, false)
+            val count = parseConfigViaSub(configText, it.guid, generation)
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
@@ -593,7 +577,10 @@ object AngConfigManager {
                 // PattNG: the time and the usage info go onto the subscription as stored now, which keeps what an edit
                 // wrote during the download; one removed meanwhile is not listed again, and the profiles just stored for
                 // it go with it.
-                if (!MmkvManager.finishSubscriptionUpdate(it.guid, it.subscription.lastUpdated, it.subscription.usageInfo)) {
+                val stored = MmkvManager.withDataGeneration(generation) {
+                    MmkvManager.finishSubscriptionUpdate(it.guid, it.subscription.lastUpdated, it.subscription.usageInfo)
+                }
+                if (stored != true) {
                     LogUtil.i(AppConfig.TAG, "Subscription removed during its update: ${it.guid}")
                     return SubscriptionUpdateResult(skipCount = 1)
                 }
@@ -646,13 +633,13 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseConfigViaSub(server: String?, subid: String, append: Boolean): Int {
-        var count = parseBatchConfig(Utils.decode(server), subid, append)
+    private fun parseConfigViaSub(server: String?, subid: String, generation: Long): Int {
+        var count = parseBatchConfig(Utils.decode(server), subid, append = false, generation = generation)
         if (count <= 0) {
-            count = parseBatchConfig(server, subid, append)
+            count = parseBatchConfig(server, subid, append = false, generation = generation)
         }
         if (count <= 0) {
-            count = parseCustomConfigServer(server, subid, append)
+            count = parseCustomConfigServer(server, subid, append = false, generation = generation)
         }
         return count
     }

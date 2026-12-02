@@ -835,6 +835,8 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
+    <string name="product_reset_vpn" translatable="false">حذف فیلترشکن</string>
+    <string name="product_confirm_reset_vpn" translatable="false">همهٔ سرورها و اشتراک‌ها پاک می‌شوند. ادامه می‌دهید؟</string>
     <string name="product_auto_mode" translatable="false">Auto</string>
     <string name="product_manual_mode" translatable="false">Manual</string>
     <string name="action_smart_connect" translatable="false">Smart Connect</string>

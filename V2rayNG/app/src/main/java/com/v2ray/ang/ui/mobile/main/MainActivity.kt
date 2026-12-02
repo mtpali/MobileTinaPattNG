@@ -10,7 +10,14 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.ProfileActionPolicy
@@ -24,6 +31,7 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.handler.MobileTinaResetManager
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
@@ -67,6 +75,7 @@ import kotlinx.coroutines.withContext
 open class MainActivity : HelperBaseComponentActivity() {
     private var smartConnectJob: Job? = null
     private var smartPermissionPending = false
+    private var resetConfirmationVisible by mutableStateOf(false)
 
     /** PattNG: whether this screen hands over to the TV screen, see [televisionDestination]. */
     private var forwardingToTv = false
@@ -157,6 +166,21 @@ open class MainActivity : HelperBaseComponentActivity() {
         if (forwardingToTv) return
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
+        if (resetConfirmationVisible) {
+            AlertDialog(
+                onDismissRequest = { resetConfirmationVisible = false },
+                title = { Text(stringResource(R.string.product_reset_vpn)) },
+                text = { Text(stringResource(R.string.product_confirm_reset_vpn)) },
+                confirmButton = {
+                    TextButton(onClick = ::resetVpnData) { Text(stringResource(R.string.product_reset_vpn)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { resetConfirmationVisible = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
     }
 
     @Composable
@@ -212,12 +236,31 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainDestination.CheckUpdate -> Intent(this, CheckUpdateActivity::class.java)
             MainDestination.BackupRestore -> Intent(this, BackupActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
+            MainDestination.ResetVpn -> {
+                resetConfirmationVisible = true
+                return
+            }
             MainDestination.TelegramChannel -> {
                 Utils.openUri(this, AppConfig.TG_CHANNEL_URL)
                 return
             }
         }
         settingsActivityLauncher.launch(intent)
+    }
+
+    private fun resetVpnData() {
+        resetConfirmationVisible = false
+        cancelSmartConnect()
+        mainViewModel.cancelAllPing()
+        lifecycleScope.launch {
+            if (MobileTinaResetManager.reset(applicationContext)) {
+                mainViewModel.setupGroupTab(forceRefresh = true)
+                mainViewModel.onAction(MainAction.RefreshServiceState)
+                toastSuccess(R.string.toast_success)
+            } else {
+                toast(R.string.toast_failure)
+            }
+        }
     }
 
     private fun cancelSmartConnect() {
