@@ -1,4 +1,4 @@
-name: Package migration test APKs
+name: Package and validate migration APKs
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: migration-test-apks
+  group: migration-apks-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -24,11 +24,11 @@ jobs:
           - edition: mobiletina
             product: MobileTina
             package: com.v2ray.mobiletina
-            sha: c4c74190c3f844eb7be424db5fb901c7a329b9b6
+            sha: f7d58f974e753c37f6ec6080177804d80011e734
           - edition: alimtp
             product: AliMTP
             package: com.v2ray.alimtp
-            sha: 5a279c2bbdacc0c0e6d57974d79a7510605aa6f8
+            sha: ae1fd2ff930a03db5242e5f610debb79457cc0a5
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -62,7 +62,34 @@ jobs:
           toolchain: stable
           targets: aarch64-linux-android,armv7-linux-androideabi
 
+      - name: Fingerprint native inputs
+        id: native-inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          fingerprint="$({
+            git ls-tree HEAD AndroidLibXrayLite aether hev-socks5-tunnel
+            sha256sum compile-*.sh scripts/build-amnezia-libv2ray.sh scripts/verify-*.py
+            git ls-tree -r HEAD core
+            rustc --version --verbose
+            go version
+            printf '%s\n' "$NDK_HOME" "$PATTNG_BUILD_ABIS" "$ImageVersion"
+          } | sha256sum | cut -d ' ' -f 1)"
+          echo "hash=$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v5
+        id: native-cache
+        with:
+          key: pattng-migration-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-inputs.outputs.hash }}
+          path: |
+            V2rayNG/app/libs/libv2ray.aar
+            build/native-tests/
+            libs/
+            libs-aether/
+            libs-psiphon/
+            libs-pt/
+
       - name: Build and verify the patched Xray AAR
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mobile_version="$(awk '$1 == "golang.org/x/mobile" {print $2; exit}' AndroidLibXrayLite/go.mod)"
@@ -72,13 +99,29 @@ jobs:
           gomobile init
           bash scripts/build-amnezia-libv2ray.sh V2rayNG/app/libs/libv2ray.aar
           python3 scripts/verify-vless-compat.py verify V2rayNG/app/libs/libv2ray.aar
-      - name: Build and stage HEV, Aether, Psiphon and lyrebird
+      - name: Build HEV, Aether, Psiphon and lyrebird
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           bash compile-hevtun.sh
           bash compile-aether.sh
           bash compile-psiphon.sh
           bash compile-pt.sh
+      - uses: actions/cache/save@v5
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        with:
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+          path: |
+            V2rayNG/app/libs/libv2ray.aar
+            build/native-tests/
+            libs/
+            libs-aether/
+            libs-psiphon/
+            libs-pt/
+      - name: Stage and verify the native libraries
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-vless-compat.py verify V2rayNG/app/libs/libv2ray.aar
           for directory in libs libs-aether libs-psiphon libs-pt; do
             cp -r "$directory/." V2rayNG/app/libs/
           done
@@ -126,9 +169,56 @@ jobs:
           done
           git rev-parse HEAD > test-apks/source-commit.txt
           (cd test-apks && sha256sum -- *.apk > SHA256SUMS)
+
+      - name: Build hardened APKs for clean-install testing
+        working-directory: V2rayNG
+        env:
+          PRODUCT: ${{ matrix.product }}
+          APPLICATION_ID: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          sdk_tools="$ANDROID_HOME/build-tools/37.0.0"
+          apk_analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f | sort | tail -n 1)"
+          export PATTNG_TEST_KEY_PASSWORD="$(openssl rand -hex 20)"
+          echo "::add-mask::$PATTNG_TEST_KEY_PASSWORD"
+          key_file="$RUNNER_TEMP/pattng-migration-test.p12"
+          trap 'rm -f "$key_file"' EXIT
+          keytool -genkeypair -storetype PKCS12 -keystore "$key_file" -alias migration-test \
+            -storepass:env PATTNG_TEST_KEY_PASSWORD -keypass:env PATTNG_TEST_KEY_PASSWORD \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=$PRODUCT Migration Test"
+          certificate_sha="$(keytool -exportcert -keystore "$key_file" -alias migration-test \
+            -storepass:env PATTNG_TEST_KEY_PASSWORD | sha256sum | cut -d ' ' -f 1)"
+          ./gradlew -PFAT_APK_ABIS='arm64-v8a;armeabi-v7a' -PFINAL_HARDENED_BUILD=true \
+            -PMOBILETINA_EXPECTED_CERT_SHA256="$certificate_sha" \
+            :app:assemblePlaystoreRelease :app:assembleFdroidRelease --stacktrace
+
+          output_dir="$GITHUB_WORKSPACE/test-apks/hardened-test"
+          mkdir -p "$output_dir"
+          shopt -s nullglob
+          for distribution in playstore fdroid; do
+            files=(app/build/outputs/apk/"$distribution"/release/*.apk)
+            test "${#files[@]}" -eq 1
+            output="$output_dir/$PRODUCT-$distribution-2.4.3-hardened-test-arm.apk"
+            aligned="$RUNNER_TEMP/$distribution-aligned.apk"
+            "$sdk_tools/zipalign" -P 16 -f 4 "${files[0]}" "$aligned"
+            "$sdk_tools/apksigner" sign --ks "$key_file" --ks-key-alias migration-test \
+              --ks-pass env:PATTNG_TEST_KEY_PASSWORD --key-pass env:PATTNG_TEST_KEY_PASSWORD --out "$output" "$aligned"
+            "$sdk_tools/apksigner" verify --verbose --print-certs "$output" > "$output_dir/$distribution-signing.txt"
+            grep -F "certificate SHA-256 digest: $certificate_sha" "$output_dir/$distribution-signing.txt"
+            expected="$APPLICATION_ID"
+            if [[ "$distribution" == fdroid ]]; then expected="$expected.fdroid"; fi
+            test "$("$apk_analyzer" manifest application-id "$output")" = "$expected"
+            test "$("$apk_analyzer" manifest min-sdk "$output")" = '29'
+            test "$("$apk_analyzer" manifest debuggable "$output")" = 'false'
+            cp "app/build/outputs/mapping/$distribution"Release/mapping.txt "$output_dir/$distribution-mapping.txt"
+            python3 ../scripts/verify-packaged-native.py app/libs/libv2ray.aar \
+              "$output" "$output_dir/$distribution-native.json"
+          done
+          (cd "$output_dir" && sha256sum -- *.apk > SHA256SUMS)
+
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.product }}-2.4.3-ARM-test-APKs
+          name: ${{ matrix.product }}-2.4.3-ARM-APKs-${{ github.run_attempt }}
           path: |
             test-apks/
             build/native-tests/
