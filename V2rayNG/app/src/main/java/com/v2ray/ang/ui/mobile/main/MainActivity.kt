@@ -248,16 +248,18 @@ open class MainActivity : HelperBaseComponentActivity() {
             try {
                 val group = mainViewModel.uiState.value.selectedGroupId
                 val runtime = object : SmartConnectRunner.Runtime {
+                    private var activeBatch = 0L
                     override suspend fun servers(): List<String> {
                         mainViewModel.awaitInitialProfilePage()
                         return mainViewModel.smartServerGuids()
                     }
                     override fun startProbe(batchId: Long, servers: List<String>) {
+                        activeBatch = batchId
                         mainViewModel.testAllRealPing(smartBatch = batchId, smartGuids = servers)
                     }
                     override fun probeStarted(batchId: Long) = mainViewModel.smartProbeStarted(batchId)
                     override suspend fun results(servers: List<String>) = mainViewModel.smartProbeResults()
-                    override fun cancelProbe() = mainViewModel.cancelAllPing()
+                    override fun cancelProbe() = mainViewModel.cancelSmartProbe(activeBatch)
                     override suspend fun startSelected(guid: String) {
                         check(mainViewModel.uiState.value.selectedGroupId == group && guid in mainViewModel.smartServerGuids())
                         mainViewModel.updateSelectedGuid(guid)

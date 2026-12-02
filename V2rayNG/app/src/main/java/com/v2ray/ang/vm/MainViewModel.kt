@@ -169,6 +169,9 @@ class MainViewModel(
 
     internal fun smartProbeStarted(batch: Long): Boolean = smartBatchId == batch && smartBatchAcknowledged
     internal fun smartProbeResults(): Map<String, Long> = smartResults.toMap()
+    internal fun cancelSmartProbe(batch: Long) {
+        if (smartBatchId == batch) cancelAllPing()
+    }
     internal fun smartServerGuids(): List<String> = currentServers().map { it.guid }
     private var bulkTestJob: Job? = null
 
