@@ -32,8 +32,11 @@ The phone launcher now follows the original MobileTinaVPN layouts at [MobileTina
 
 The default Gradle build produces one APK carrying both ARM architectures per distribution. The packaging gate verifies the native libraries inside that same file and uploads one standalone Play Store test APK for each edition.
 
-- [Android regression and lint checks](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46923262506)
-- [Standalone APKs and package verification](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46923337406)
+- [Passed Android regression and lint checks for both editions](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46923262506)
+- [MobileTina standalone APK](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46923337406/artifacts/15629712172)
+- [AliMTP signed APK archive from the same source commits](https://github.com/mtpali/MobileTinaPattNG/actions/runs/46923263181/artifacts/15629642928)
+
+The two verified test APKs each contain ten 32-bit ARM libraries and ten 64-bit ARM libraries.
 
 **Not run** — visual, permission, touch, VPN and widget acceptance on a phone or emulator. APKs from this workflow are signed for clean-install testing. The original compatible signing keys are needed for updates to installed releases.
 
