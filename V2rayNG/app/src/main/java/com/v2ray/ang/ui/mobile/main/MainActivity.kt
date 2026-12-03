@@ -617,7 +617,11 @@ open class MainActivity : HelperBaseComponentActivity() {
         val selected = mainViewModel.uiState.value.selectedGuid
         if (guid != selected) {
             mainViewModel.updateSelectedGuid(guid)
-            LauncherManager.restartService(this)
+            if (mainViewModel.isExpiryProfile(guid)) {
+                if (mainViewModel.uiState.value.isRunning) LauncherManager.stopService(this)
+            } else {
+                LauncherManager.restartService(this)
+            }
         }
     }
 

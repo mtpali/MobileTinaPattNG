@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.handler.MmkvManager
@@ -64,11 +65,13 @@ object LauncherManager {
         }
     }
 
-    internal fun hasUsableServer(config: ProfileItem): Boolean =
-        config.configType.isComplexType()
+    internal fun hasUsableServer(config: ProfileItem): Boolean {
+        if (config.isSubscriptionRetirementMarker()) return false
+        return config.configType.isComplexType()
             || config.configType == EConfigType.AETHER
             || Utils.isPureIpAddress(config.server.orEmpty())
             || Utils.isValidUrl(config.server)
+    }
 
     @Throws(Exception::class)
     private fun startContextService(context: Context) {

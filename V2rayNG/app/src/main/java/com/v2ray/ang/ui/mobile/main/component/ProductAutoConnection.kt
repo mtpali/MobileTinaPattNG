@@ -42,7 +42,7 @@ internal fun ProductAutoConnection(
     subscription: @Composable () -> Unit,
 ) {
     val (artwork, status) = when {
-        subscriptionEnded -> R.drawable.red to R.string.product_subscription_ended
+        subscriptionEnded -> R.drawable.red to R.string.product_subscription_expired
         isConnecting -> R.drawable.yellow to R.string.product_connecting
         isRunning -> R.drawable.blue to R.string.product_connected
         hasFailed -> R.drawable.red to R.string.product_connection_failed

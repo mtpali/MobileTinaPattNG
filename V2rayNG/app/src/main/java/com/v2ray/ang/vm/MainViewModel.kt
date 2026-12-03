@@ -20,6 +20,7 @@ import com.v2ray.ang.dto.ProfileImportResult
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.ServersCache
 import com.v2ray.ang.dto.entities.SubscriptionCache
@@ -183,7 +184,11 @@ class MainViewModel(
         cancelAllPing()
         reloadAllGroups(listOf(groupId))
     }
-    internal fun smartServerGuids(): List<String> = currentServers().map { it.guid }
+    internal fun smartServerGuids(): List<String> =
+        currentServers().filterNot { it.profile.isSubscriptionRetirementMarker() }.map { it.guid }
+
+    internal fun isExpiryProfile(guid: String): Boolean =
+        currentServers().any { it.guid == guid && it.profile.isSubscriptionRetirementMarker() }
     private var bulkTestJob: Job? = null
 
     private val initialPageReady = CompletableDeferred<Unit>()
@@ -633,8 +638,7 @@ class MainViewModel(
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups, preferredGroupId)
-                val importedSubscriptionExpired = dataSource.wasClearedForImportedExpiry() &&
-                    groups.none { it.id.isNotBlank() }
+                val importedSubscriptionExpired = dataSource.wasClearedForImportedExpiry()
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
                 groupServerFlows.keys.removeAll { it !in validIds }
@@ -1018,11 +1022,13 @@ class MainViewModel(
     }
 
     fun removeServerAndRefresh(guid: String) {
-        if (guid == uiState.value.selectedGuid) {
-            toast(R.string.toast_action_not_allowed)
-            return
-        }
         viewModelScope.launch(ioDispatcher) {
+            if (guid == uiState.value.selectedGuid &&
+                dataSource.decodeServerConfig(guid)?.isSubscriptionRetirementMarker() != true
+            ) {
+                toast(R.string.toast_action_not_allowed)
+                return@launch
+            }
             // PattNG: a removal the storage refused is told; the list, shown anew, keeps the profile.
             if (!removeServer(guid)) toastError(R.string.toast_failure)
             cacheMutex.withLock { groupDataCache.clear() }

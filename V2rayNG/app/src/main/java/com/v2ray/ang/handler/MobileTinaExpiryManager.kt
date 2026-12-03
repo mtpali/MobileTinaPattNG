@@ -81,6 +81,10 @@ internal object MobileTinaExpiryManager {
     fun recoverPending(context: Context) {
         val app = context.applicationContext
         migrateLegacyEntry(app)
+        val restoredProfile = runCatching { MmkvManager.restoreImportedExpiryProfile() }.onFailure { error ->
+            LogUtil.w(AppConfig.TAG, "Unable to restore the saved expiry profile", error)
+        }.getOrDefault(false)
+        if (restoredProfile) MessageHelper.sendMsg2UI(app, AppConfig.MSG_SERVERS_CHANGED, "")
         val groups = MmkvManager.decodeSubsList() + AppConfig.DEFAULT_SUBSCRIPTION_ID
         val importedMarker = AppConfig.DEFAULT_SUBSCRIPTION_ID.takeIf { MmkvManager.hasPendingImportedExpiry() }
         (pendingSubscriptionIds() + groups.filter(MmkvManager::hasRetirementMarker) + listOfNotNull(importedMarker))

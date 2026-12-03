@@ -24,6 +24,7 @@ import com.v2ray.ang.enums.AetherTorRelays
 import com.v2ray.ang.enums.AetherTransport
 import com.v2ray.ang.fmt.AetherFmt
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
@@ -789,7 +790,10 @@ object AetherCoreManager {
             LogUtil.w(AppConfig.TAG, "AetherCore: the renewed keys could not all be moved into place; the keys not moved yet stay in use")
         }
         val keys = keysDir ?: workDir
-        val shippedList = if (PSIPHON_SERVER_ENTRIES in arguments) {
+        val entriesOption = arguments.indexOf(PSIPHON_SERVER_ENTRIES)
+        val shippedList = if (entriesOption >= 0 && arguments.getOrNull(entriesOption + 1) == SHIPPED_LIST) {
+            // Services and probes can launch before the main screen finishes staging its assets.
+            SettingsManager.ensureBundledPsiphonList(context)
             PsiphonServerList.entriesFile(File(Utils.userAssetPath(context)), workDir) { problem ->
                 LogUtil.w(AppConfig.TAG, "AetherCore: ${AppConfig.PSIPHON_SERVERS_DAT} is not a usable Psiphon list; the entries kept from before stay", problem)
             }

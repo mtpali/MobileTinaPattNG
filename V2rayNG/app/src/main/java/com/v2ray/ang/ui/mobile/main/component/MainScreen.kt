@@ -46,7 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
-import com.v2ray.ang.handler.SubscriptionValidityLabel
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
@@ -88,6 +88,7 @@ fun MainScreen(
     }
     val selectedServer = selectedFromGroup ?: savedSelection?.takeIf { it.guid == selectedGuid }
     val selectedServerName = selectedServer?.profile?.remarks.orEmpty()
+    val expiredProfileSelected = selectedServer?.profile?.isSubscriptionRetirementMarker() == true
     val connectionDelay = (uiState.status as? MainStatus.ConnectionTest)?.result?.delayMillis
     val shownDelay = connectionDelay ?: selectedServer?.testDelayMillis ?: 0L
     val canTestPing = !connecting && !uiState.isTesting && (isRunning || selectedServer != null)
@@ -300,14 +301,12 @@ fun MainScreen(
                 if (!manualMode) {
                     val selectedGroup = groups.firstOrNull { it.id == uiState.selectedGroupId }
                     val usage = selectedGroup?.usageInfo
-                    val subscription by rememberSubscriptionCardModel(usage)
                     ProductAutoConnection(
                         isRunning = isRunning,
                         isConnecting = connecting,
                         connectingMessage = connectingStatus?.message?.takeIf { isRunning && it.isNotBlank() },
                         hasFailed = uiState.connectionFailed,
-                        subscriptionEnded = uiState.importedSubscriptionExpired ||
-                            subscription?.validityLabel == SubscriptionValidityLabel.EXPIRED,
+                        subscriptionEnded = expiredProfileSelected,
                         selectedServerName = selectedServerName,
                         pingText = autoPingText,
                         canTestPing = canTestPing,
@@ -336,11 +335,7 @@ fun MainScreen(
                                 bottom = (dockHeight - 28.dp).coerceAtLeast(0.dp),
                             ),
                     ) {
-                        if (uiState.importedSubscriptionExpired) {
-                            Box(Modifier.fillMaxSize()) {
-                                ExpiredProfileRow()
-                            }
-                        } else if (groups.isNotEmpty()) {
+                        if (groups.isNotEmpty()) {
                             Column(
                                 modifier = Modifier.fillMaxSize(),
                             ) {

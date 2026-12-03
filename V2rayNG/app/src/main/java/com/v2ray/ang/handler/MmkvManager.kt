@@ -21,6 +21,7 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.entities.AssetUrlCache
 import com.v2ray.ang.dto.entities.AssetUrlItem
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.EXPIRED_PROFILE_NAME
 import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.dto.entities.RulesetItem
@@ -60,6 +61,7 @@ object MmkvManager {
     private const val KEY_DATA_RESET_UNTIL = "DATA_RESET_UNTIL"
     private const val KEY_DATA_WRITE_GENERATION = "DATA_WRITE_GENERATION"
     private const val KEY_IMPORTED_EXPIRY = "IMPORTED_PROFILE_EXPIRY"
+    private const val IMPORTED_EXPIRY_PROFILE_ID = "__imported_expiry_profile__"
     private const val IMPORTED_EXPIRY_PENDING = 1
     private const val IMPORTED_EXPIRY_CLEARING = 2
     private const val IMPORTED_EXPIRY_APPLIED = 3
@@ -185,6 +187,7 @@ object MmkvManager {
             settingsStorage.removeValueForKey(AppConfig.CACHE_SUBSCRIPTION_ID)
         }
         if (expiredByImport) {
+            saveImportedExpiryProfile()
             requireStorageWrite(settingsStorage.encode(KEY_IMPORTED_EXPIRY, IMPORTED_EXPIRY_APPLIED),
                 "Failed to retain the completed imported expiry")
         } else {
@@ -212,6 +215,9 @@ object MmkvManager {
 
     private fun removeProfilePayloads(guids: Collection<String>) {
         if (guids.isEmpty()) return
+        if (IMPORTED_EXPIRY_PROFILE_ID in guids && wasClearedForImportedExpiry()) {
+            settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
         val keys = guids.toTypedArray()
         profileFullStorage.removeValuesForKeys(keys)
         serverAffStorage.removeValuesForKeys(keys)
@@ -974,7 +980,30 @@ object MmkvManager {
 
     internal fun hasRetirementMarker(subId: String): Boolean {
         if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId)?.url.isNullOrBlank()) return false
-        return decodeServerList(subId).any { decodeServerConfig(it)?.isSubscriptionRetirementMarker() == true }
+        return decodeServerList(subId).any {
+            it != IMPORTED_EXPIRY_PROFILE_ID && decodeServerConfig(it)?.isSubscriptionRetirementMarker() == true
+        }
+    }
+
+    private fun saveImportedExpiryProfile() {
+        val marker = ProfileItem.create(EConfigType.SOCKS).apply {
+            subscriptionId = DEFAULT_SUBSCRIPTION_ID
+            remarks = EXPIRED_PROFILE_NAME
+            server = "1"
+            serverPort = "1"
+        }
+        saveServerProfiles(mapOf(IMPORTED_EXPIRY_PROFILE_ID to marker), emptyMap(), DEFAULT_SUBSCRIPTION_ID, append = true)
+        requireStorageWrite(mainStorage.encode(KEY_SELECTED_SERVER, IMPORTED_EXPIRY_PROFILE_ID),
+            "Failed to select the imported expiry profile")
+    }
+
+    /** The previous release displayed the state without persisting a selectable profile. */
+    internal fun restoreImportedExpiryProfile() = withProfileIndexLock {
+        if (dataResetInProgress() || !wasClearedForImportedExpiry() || decodeAllServerList().isNotEmpty()) {
+            return@withProfileIndexLock false
+        }
+        saveImportedExpiryProfile()
+        true
     }
 
     internal fun retireSubscription(lease: Long, subId: String, fromMarker: Boolean): Boolean = withProfileIndexLock {
@@ -997,14 +1026,14 @@ object MmkvManager {
             mapOf(Utils.getUuid() to ProfileItem.create(EConfigType.SOCKS).apply {
                 server = "1"
                 serverPort = "1"
-                remarks = brand
+                remarks = EXPIRED_PROFILE_NAME
             })
         }
 
         val selected = getSelectServer()
         try {
             saveServerProfiles(
-                movedProfiles.mapValues { (_, profile) -> profile.copy(subscriptionId = localGroup) },
+                movedProfiles.mapValues { (_, profile) -> profile.copy(subscriptionId = localGroup, remarks = EXPIRED_PROFILE_NAME) },
                 emptyMap(), localGroup, append = true,
             )
             requireStorageWrite(settingsStorage.encode(KEY_DATA_WRITE_GENERATION, dataWriteGeneration() + 1),

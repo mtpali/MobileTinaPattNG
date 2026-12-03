@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.ui.mobile.compose.AppDropdownMenuItems
@@ -115,10 +116,14 @@ fun ShareMethodDialog(
     onRemove: (String, String) -> Unit,
     onOpenShareOptions: () -> Unit,
 ) {
-    val menuActions = serverMenuActions(
-        isComplexProfile = profile.configType.isComplexType(),
-        includeManagementActions = more,
-    )
+    val menuActions = if (profile.isSubscriptionRetirementMarker()) {
+        listOf(ServerMenuAction.Delete)
+    } else {
+        serverMenuActions(
+            isComplexProfile = profile.configType.isComplexType(),
+            includeManagementActions = more,
+        )
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         SelectListDialog(
             options = menuActions,

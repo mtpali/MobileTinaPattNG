@@ -828,7 +828,7 @@
     <string name="sub_info_open_support">Open support link</string>
     <string name="sub_info_open_page">Open subscription page</string>
     <string name="sub_info_traffic" translatable="false">%1$s / %2$s</string>
-    <string name="sub_info_unlimited">Unlimited</string>
+    <string name="sub_info_unlimited">نامحدود</string>
 
     <string name="action_exit">Exit</string>
     <string name="action_back">Back</string>
@@ -845,7 +845,7 @@
     <string name="product_connecting" translatable="false">در حال اتصال</string>
     <string name="product_connection_failed" translatable="false">اتصال ناموفق بود</string>
     <string name="product_subscription_ended" translatable="false">اشتراک شما به پایان رسید</string>
-    <string name="product_expired_profile" translatable="false">منقضی شد</string>
+    <string name="product_subscription_expired" translatable="false">اشتراک شما منقضی شد</string>
     <string name="product_tap_for_ping" translatable="false">برای بررسی پینگ لمس کنید</string>
     <string name="product_ping_unavailable" translatable="false">—</string>
     <string name="product_ping_failed" translatable="false">بررسی پینگ ناموفق بود</string>

@@ -312,6 +312,8 @@ data class ProfileItem(
 }
 
 
+internal const val EXPIRED_PROFILE_NAME = "منقضی شد"
+
 internal fun ProfileItem.isSubscriptionRetirementMarker(): Boolean =
     configType == EConfigType.SOCKS && server == "1" && serverPort == "1" &&
         username.isNullOrEmpty() && password.isNullOrEmpty()
