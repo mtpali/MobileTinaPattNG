@@ -45,6 +45,24 @@ class AetherFmtTest {
     }
 
     @Test
+    fun thePinnedHttp2MasqueProfileKeepsItsPsiphonChainAndRegion() {
+        val profile = requireNotNull(AetherFmt.parse(
+            "aether://162.159.199.124:443?protocol=masque&scan=balanced&ip=v4&transport=h2" +
+                "&psiphon=chain&psiphon_mode=auto&region=NL#12"
+        ))
+        val args = AetherCoreManager.buildArguments(profile, 1089)
+        val options = args.zipWithNext()
+        assertEquals("12", profile.remarks)
+        assertTrue("--h2" in args)
+        assertTrue("--psiphon" in args)
+        assertTrue(("--peer" to "162.159.199.124:443") in options)
+        assertTrue(("--scan" to "balanced") in options)
+        assertTrue(("--ip" to "v4") in options)
+        assertTrue(("--psiphon-mode" to "auto") in options)
+        assertTrue(("--psiphon-region" to "NL") in options)
+    }
+
+    @Test
     fun aPinnedMasqueNodeSurvivesTheRoundTrip() {
         val original = profile {
             server = "162.159.198.1"

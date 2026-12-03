@@ -80,6 +80,26 @@ class PsiphonServerListTest {
     }
 
     @Test
+    fun theBundledListIsAvailableBeforeTheFirstProbeWithoutReplacingAUserList() {
+        val assets = newFolder("fresh-install")
+        val target = File(assets, AppConfig.PSIPHON_SERVERS_DAT)
+        val published = 1_700_000_100_000L
+
+        assertTrue(PsiphonServerList.installBundledList(target, published, keptByUser = false) { pack().inputStream() })
+        assertEquals(entries, PsiphonServerList.entriesFile(assets, newFolder("work"), keyText)?.readText())
+        assertFalse(PsiphonServerList.installBundledList(target, published + 1_000L, keptByUser = true) {
+            error("A user-selected list must not be replaced")
+        })
+        assertThrows(IOException::class.java) {
+            PsiphonServerList.installBundledList(target, published + 1_000L, keptByUser = false) {
+                throw IOException("The bundled asset is unreadable")
+            }
+        }
+        assertEquals(entries, PsiphonServerList.unpack(target.readBytes(), keyText))
+        assertEquals(setOf(AppConfig.PSIPHON_SERVERS_DAT), assets.list()?.toSet())
+    }
+
+    @Test
     fun theBundledListGoesOverACopyOnlyWhenItWasPublishedLater() {
         val copy = File(newFolder("assets"), AppConfig.PSIPHON_SERVERS_DAT)
         assertTrue(PsiphonServerList.bundledListGoesOver(copy, 0L, keptByUser = false))

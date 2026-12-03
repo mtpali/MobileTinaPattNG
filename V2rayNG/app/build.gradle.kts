@@ -7,6 +7,11 @@ plugins {
 
 android {
     namespace = "com.v2ray.ang"
+    val hardenedBuild = providers.gradleProperty("FINAL_HARDENED_BUILD").orNull.toBoolean()
+    val expectedCertificate = providers.gradleProperty("MOBILETINA_EXPECTED_CERT_SHA256").orNull.orEmpty().lowercase()
+    if (hardenedBuild) {
+        require(expectedCertificate.matches(Regex("[0-9a-f]{64}"))) { "Set the expected signing certificate SHA-256 for hardened builds" }
+    }
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -14,16 +19,22 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.patterniha.pattng"
+        applicationId = "com.pattng.mobiletina"
         minSdk = 29
         targetSdk = 37
-        versionCode = 763
-        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.3"
+        versionCode = 764
+        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.4-P78"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
+        val fatApkAbis = (properties["FAT_APK_ABIS"] as? String)?.split(';')
+            ?: if (abiFilterList.isNullOrEmpty()) listOf("armeabi-v7a", "arm64-v8a") else emptyList()
+        if (fatApkAbis.isNotEmpty()) {
+            require(abiFilterList.isNullOrEmpty()) { "Use FAT_APK_ABIS or ABI_FILTERS, not both" }
+            ndk { abiFilters.addAll(fatApkAbis) }
+        }
         splits {
             abi {
-                isEnable = true
+                isEnable = fatApkAbis.isEmpty()
                 reset()
                 if (!abiFilterList.isNullOrEmpty()) {
                     include(*abiFilterList.toTypedArray())
@@ -35,16 +46,21 @@ android {
                         "x86"
                     )
                 }
-                isUniversalApk = abiFilterList.isNullOrEmpty()
+                isUniversalApk = fatApkAbis.isEmpty() && abiFilterList.isNullOrEmpty()
             }
         }
 
+        buildConfigField("boolean", "MOBILETINA_HARDENED_BUILD", "false")
+        buildConfigField("String", "MOBILETINA_EXPECTED_CERT_SHA256", "\"\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = hardenedBuild
+            isShrinkResources = hardenedBuild
+            buildConfigField("boolean", "MOBILETINA_HARDENED_BUILD", hardenedBuild.toString())
+            buildConfigField("String", "MOBILETINA_EXPECTED_CERT_SHA256", "\"$expectedCertificate\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -99,7 +115,7 @@ android {
                     // PattNG: GitHub lists a release's files by name, and a version starts with a digit, which sorts
                     // before "fdroid": the F-Droid files come after the others. The app's update check finds its file
                     // by "fdroid" and the ABI anywhere in the name, see UpdateCheckerManager.getDownloadUrl.
-                    output.outputFileName = "PattNG_fdroid_${variant.versionName}_${abi}.apk"
+                    output.outputFileName = "MobileTina_fdroid_${variant.versionName}_${abi}.apk"
                     if (versionCodes.containsKey(abi)) {
                         output.versionCodeOverride =
                             (100 * variant.versionCode + versionCodes[abi]!!).plus(5000000)
@@ -119,7 +135,7 @@ android {
                     else
                         "universal"
 
-                    output.outputFileName = "PattNG_${variant.versionName}_${abi}.apk"
+                    output.outputFileName = "MobileTina_${variant.versionName}_${abi}.apk"
                     if (versionCodes.containsKey(abi)) {
                         output.versionCodeOverride =
                             (1000000 * versionCodes[abi]!!).plus(variant.versionCode)
@@ -137,18 +153,7 @@ android {
 
     androidResources {
         generateLocaleConfig = true
-        localeFilters += listOf(
-            "en",
-            "zh-rCN",
-            "zh-rTW",
-            "vi",
-            "ru",
-            "fa",
-            "ar",
-            "az",
-            "bn",
-            "bqi-rIR"
-        )
+        localeFilters += listOf("en")
     }
 
     packaging {

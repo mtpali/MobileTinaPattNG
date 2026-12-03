@@ -8,6 +8,12 @@ import org.junit.jupiter.api.Test
 
 class LauncherManagerTest {
 
+    @Test
+    fun theExpiryProfileCannotStartAVpn() {
+        val expired = profile(EConfigType.SOCKS, "1").apply { serverPort = "1" }
+        assertFalse(LauncherManager.hasUsableServer(expired))
+    }
+
     private fun profile(type: EConfigType, address: String?) =
         ProfileItem.create(type).apply { server = address }
 

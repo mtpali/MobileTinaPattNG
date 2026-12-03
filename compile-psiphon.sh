@@ -27,7 +27,7 @@ if [[ ! -f "$BUILD_SCRIPT" ]]; then
 fi
 
 # The same ABIs the core is built for; see compile-aether.sh.
-ABIS="armeabi-v7a arm64-v8a x86_64"
+ABIS="${PATTNG_BUILD_ABIS:-armeabi-v7a arm64-v8a x86_64}"
 
 goarch_for () {
   case "$1" in
@@ -54,7 +54,8 @@ for abi in $ABIS; do
   stage="$(mktemp -d)"
 
   echo "[psiphon] building the client for $abi (linux/$goarch${goarm:+ v$goarm})"
-  bash "$BUILD_SCRIPT" linux "$goarch" "$stage" "$goarm"
+  # Match the Psiphon executable shipped by PattNG 2.4.4-P78.
+  GOTOOLCHAIN=go1.26.11 bash "$BUILD_SCRIPT" linux "$goarch" "$stage" "$goarm"
 
   produced="$stage/psiphon-tunnel-core"
   if [[ ! -f "$produced" ]]; then

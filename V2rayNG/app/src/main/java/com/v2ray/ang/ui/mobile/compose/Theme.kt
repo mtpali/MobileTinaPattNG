@@ -1,14 +1,11 @@
 package com.v2ray.ang.ui.mobile.compose
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,8 +15,13 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
+import androidx.appcompat.app.AppCompatDelegate
+import com.v2ray.ang.R
 import androidx.core.view.WindowCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.AppNotificationManager
@@ -28,15 +30,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+private val productFont = FontFamily(Font(R.font.text))
+
 private val LightColor = lightColorScheme(
     primary = Color(0xFF000000), // Black
     onPrimary = Color(0xFFFFFFFF), // White
     primaryContainer = Color(0xFFE0E0E0), // Light Gray
     onPrimaryContainer = Color(0xFF000000), // Black
-    secondary = Color(0xFFf97910), // Orange
+    secondary = Color(0xFF1976D2),
     onSecondary = Color(0xFFFFFFFF), // White
-    secondaryContainer = Color(0xFFFFE8D6), // Pale Orange
-    onSecondaryContainer = Color(0xFF2B1700), // Dark Brown
+    secondaryContainer = Color(0xFFD6E9FF),
+    onSecondaryContainer = Color(0xFF001D36),
     tertiary = Color(0xFF009966), // Green
     onTertiary = Color(0xFFFFFFFF), // White
     tertiaryContainer = Color(0xFFA0F2D0), // Light Green
@@ -70,10 +74,10 @@ private val DarkColor = darkColorScheme(
     onPrimary = Color(0xFF303030), // Dark Gray
     primaryContainer = Color(0xFF474747), // Gray
     onPrimaryContainer = Color(0xFFE0E0E0), // Light Gray
-    secondary = Color(0xFFf97910), // Orange
-    onSecondary = Color(0xFF4E2600), // Dark Brown
-    secondaryContainer = Color(0xFF6F3800), // Brown
-    onSecondaryContainer = Color(0xFFFFE8D6), // Pale Orange
+    secondary = Color(0xFF90CAF9),
+    onSecondary = Color(0xFF003258),
+    secondaryContainer = Color(0xFF0D47A1),
+    onSecondaryContainer = Color(0xFFD6E9FF),
     tertiary = Color(0xFF83D6B5), // Mint Green
     onTertiary = Color(0xFF00382E), // Dark Teal
     tertiaryContainer = Color(0xFF005143), // Teal
@@ -82,9 +86,9 @@ private val DarkColor = darkColorScheme(
     errorContainer = Color(0xFF93000A), // Dark Red
     onError = Color(0xFF690005), // Deep Red
     onErrorContainer = Color(0xFFFFDAD6), // Light Red
-    background = Color(0xFF1C1B1F), // Near Black
+    background = Color.Black,
     onBackground = Color(0xFFE6E1E5), // Light Gray
-    surface = Color(0xFF1C1B1F), // Near Black
+    surface = Color.Black,
     onSurface = Color(0xFFE6E1E5), // Light Gray
     surfaceVariant = Color(0xFF49454F), // Dark Gray
     onSurfaceVariant = Color(0xFFCAC4D0), // Light Gray
@@ -94,10 +98,11 @@ private val DarkColor = darkColorScheme(
     inverseOnSurface = Color(0xFF1C1B1F), // Near Black
     inversePrimary = Color(0xFF000000), // Black
     scrim = Color(0xFF000000), // Black
-    surfaceTint = Color(0xFFC0C0C0), // Silver Gray
-    surfaceContainerLowest = Color(0xFF0F0F12), // Near Black
-    surfaceContainerLow = Color(0xFF1A191D), // Dark Gray
-    surfaceContainer = Color(0xFF1E1D21), // Dark Gray
+    surfaceTint = Color.Transparent,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color.Black,
+    surfaceContainer = Color.Black,
     surfaceContainerHigh = Color(0xFF282729), // Dark Gray
     surfaceContainerHighest = Color(0xFF333234), // Dark Gray
 )
@@ -105,8 +110,8 @@ private val DarkColor = darkColorScheme(
 // Semantic Colors
 val colorPing = Color(0xFF009966) // Green
 val colorPingRed = Color(0xFFFF0099) // Pink Red
-val colorConfigType = Color(0xFFf97910) // Orange
-val colorFabActive = Color(0xFFf97910) // Orange
+val colorConfigType = Color(0xFF1976D2)
+val colorFabActive = Color(0xFF1976D2)
 val colorFabInactiveLight = Color(0xFF9C9C9C) // Gray
 val colorFabInactiveDark = Color(0xFF646464) // Dark Gray
 val dividerColorLight = Color(0xFFE0E0E0) // Light Gray
@@ -118,26 +123,24 @@ object ThemeManager {
     )
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
-    private val _dynamicColorEnabled = MutableStateFlow(
-        MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, true)
-    )
-    val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
-
     fun setThemeMode(mode: String) {
         MmkvManager.encodeSettings(AppConfig.PREF_UI_MODE_NIGHT, mode)
-        _themeMode.value = mode
-    }
-
-    fun setDynamicColorEnabled(enabled: Boolean) {
-        MmkvManager.encodeSettings(AppConfig.PREF_DYNAMIC_COLOR, enabled)
-        _dynamicColorEnabled.value = enabled
+        applyMode(mode)
     }
 
     fun refresh() {
-        _themeMode.value =
-            MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
-        _dynamicColorEnabled.value =
-            MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, true)
+        applyMode(MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0")
+    }
+
+    private fun applyMode(mode: String) {
+        _themeMode.value = mode
+        AppCompatDelegate.setDefaultNightMode(
+            when (mode) {
+                "1" -> AppCompatDelegate.MODE_NIGHT_NO
+                "2" -> AppCompatDelegate.MODE_NIGHT_YES
+                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            }
+        )
     }
 }
 
@@ -158,16 +161,7 @@ fun AppTheme(
     darkTheme: Boolean = resolveDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
-    val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColor
-        else -> LightColor
-    }
+    val colorScheme = if (darkTheme) DarkColor else LightColor
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -180,12 +174,25 @@ fun AppTheme(
         }
     }
 
+    val density = Density(LocalDensity.current.density, fontScale = 1f)
     CompositionLocalProvider(
+        LocalDensity provides density,
         LocalDarkTheme provides darkTheme,
         LocalAppNotification provides AppNotificationManager
     ) {
+        val typography = MaterialTheme.typography
         MaterialTheme(
-            colorScheme = colorScheme
+            colorScheme = colorScheme,
+            typography = typography.copy(
+                titleLarge = typography.titleLarge.copy(fontFamily = productFont),
+                titleMedium = typography.titleMedium.copy(fontFamily = productFont),
+                bodyLarge = typography.bodyLarge.copy(fontFamily = productFont),
+                bodyMedium = typography.bodyMedium.copy(fontFamily = productFont),
+                bodySmall = typography.bodySmall.copy(fontFamily = productFont),
+                labelLarge = typography.labelLarge.copy(fontFamily = productFont),
+                labelMedium = typography.labelMedium.copy(fontFamily = productFont),
+                labelSmall = typography.labelSmall.copy(fontFamily = productFont),
+            ),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AppNotificationBridge()

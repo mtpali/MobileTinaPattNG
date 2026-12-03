@@ -7,6 +7,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.util.TypedValue
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
@@ -28,7 +30,6 @@ object NotificationManager {
     private const val NOTIFICATION_ID = 1
     private const val NOTIFICATION_PENDING_INTENT_CONTENT = 0
     private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
-    private const val NOTIFICATION_PENDING_INTENT_RESTART_V2RAY = 2
     private const val NOTIFICATION_ICON_THRESHOLD = 3000
     private const val QUERY_INTERVAL_MS = 3000L
 
@@ -38,19 +39,41 @@ object NotificationManager {
     private var mNotificationManager: NotificationManager? = null
     private var statusLine: String? = null
     private var lastContentText: String? = null
+    private var notificationTitle = ""
+    private var stopPendingIntent: PendingIntent? = null
 
     /**
      * Shows a line above the traffic text while the running profile cannot carry traffic yet;
      * pass null once it can. The Aether warm-up uses it, since Xray is up before the tunnel
      * behind it is.
      */
+    @Synchronized
     fun setStatusLine(text: String?) {
         statusLine = text
         val builder = mBuilder ?: return
         val content = composeContentText()
-        builder.setStyle(NotificationCompat.BigTextStyle().bigText(content))
-        builder.setContentText(content)
+        updateNotificationText(builder, content)
         getNotificationManager()?.notify(NOTIFICATION_ID, builder.build())
+    }
+
+    private fun updateNotificationText(builder: NotificationCompat.Builder, content: String?) {
+        val packageName = getService()?.packageName ?: return
+        val view = notificationView(packageName, R.layout.notification_vpn_expanded).apply {
+            setTextViewText(R.id.notification_traffic, content.orEmpty())
+        }
+        builder.setContentText(content)
+        builder.setCustomBigContentView(view)
+    }
+
+    private fun notificationView(packageName: String, layout: Int) = RemoteViews(packageName, layout).apply {
+        setTextViewText(R.id.notification_profile, notificationTitle)
+        // SystemUI supplies the font scale to Android 10+ RemoteViews, so keep these rows sized in dp.
+        setTextViewTextSize(R.id.notification_profile, TypedValue.COMPLEX_UNIT_DIP, 12f)
+        setTextViewTextSize(R.id.notification_stop_label, TypedValue.COMPLEX_UNIT_DIP, 12f)
+        if (layout == R.layout.notification_vpn_expanded) {
+            setTextViewTextSize(R.id.notification_traffic, TypedValue.COMPLEX_UNIT_DIP, 10f)
+        }
+        setOnClickPendingIntent(R.id.notification_stop, stopPendingIntent)
     }
 
     private fun composeContentText(): String? =
@@ -80,6 +103,7 @@ object NotificationManager {
      * Shows the notification.
      * @param currentConfig The current profile configuration.
      */
+    @Synchronized
     fun showNotification(currentConfig: ProfileItem?) {
         val service = getService() ?: return
 
@@ -95,37 +119,25 @@ object NotificationManager {
         val stopV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
         stopV2RayIntent.`package` = AppConfig.ANG_PACKAGE
         stopV2RayIntent.putExtra("key", AppConfig.MSG_STATE_STOP)
-        val stopV2RayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_STOP_V2RAY, stopV2RayIntent, flags)
+        stopPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_STOP_V2RAY, stopV2RayIntent, flags)
 
-        val restartV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-        restartV2RayIntent.`package` = AppConfig.ANG_PACKAGE
-        restartV2RayIntent.putExtra("key", AppConfig.MSG_STATE_RESTART)
-        val restartV2RayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_RESTART_V2RAY, restartV2RayIntent, flags)
-
+        notificationTitle = currentConfig?.remarks ?: service.getString(R.string.app_name)
         val channelId = createNotificationChannel()
 
-        mBuilder = NotificationCompat.Builder(service, channelId)
+        val builder = NotificationCompat.Builder(service, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
-            .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
+            .setContentTitle(notificationTitle)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
-            .addAction(
-                R.drawable.ic_delete_24dp,
-                service.getString(R.string.notification_action_stop_v2ray),
-                stopV2RayPendingIntent
-            )
-            .addAction(
-                R.drawable.ic_restore_24dp,
-                service.getString(R.string.title_service_restart),
-                restartV2RayPendingIntent
-            )
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(notificationView(service.packageName, R.layout.notification_vpn_compact))
+        updateNotificationText(builder, composeContentText())
+        mBuilder = builder
 
-        //mBuilder?.setDefaults(NotificationCompat.FLAG_ONLY_ALERT_ONCE)
-
-        service.startForeground(NOTIFICATION_ID, mBuilder?.build())
+        service.startForeground(NOTIFICATION_ID, builder.build())
     }
 
     /**
@@ -133,6 +145,7 @@ object NotificationManager {
      * return early. A duplicate startForegroundService call still requires the service
      * to enter foreground state promptly, even when the core is already running.
      */
+    @Synchronized
     fun ensureForeground() {
         val service = getService() ?: return
         val notification = mBuilder?.build()
@@ -145,6 +158,7 @@ object NotificationManager {
      * already taken them out of the foreground: whatever was posted since is an ordinary
      * notification, and it is cancelled by its id.
      */
+    @Synchronized
     fun cancelNotification() {
         val service = getService() ?: return
         speedNotificationJob?.cancel()
@@ -153,6 +167,7 @@ object NotificationManager {
         getNotificationManager()?.cancel(NOTIFICATION_ID)
 
         mBuilder = null
+        stopPendingIntent = null
         statusLine = null
         lastContentText = null
         mNotificationManager = null
@@ -195,6 +210,7 @@ object NotificationManager {
      * @param proxyTraffic The proxy traffic.
      * @param directTraffic The direct traffic.
      */
+    @Synchronized
     private fun updateNotification(contentText: String?, proxyTraffic: Long, directTraffic: Long) {
         // Taken once: the speed job runs on its own thread, and a stop clears the builder meanwhile.
         val builder = mBuilder ?: return
@@ -207,8 +223,7 @@ object NotificationManager {
         }
         lastContentText = contentText
         val content = composeContentText()
-        builder.setStyle(NotificationCompat.BigTextStyle().bigText(content))
-        builder.setContentText(content)
+        updateNotificationText(builder, content)
         getNotificationManager()?.notify(NOTIFICATION_ID, builder.build())
     }
 

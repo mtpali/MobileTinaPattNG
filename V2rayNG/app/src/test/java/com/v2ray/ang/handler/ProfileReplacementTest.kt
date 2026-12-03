@@ -181,4 +181,23 @@ class ProfileReplacementTest {
         this.serverPort = port
         this.password = password
     }
+
+    @Test fun identicalSubscriptionKeepsStoredProfilesWhenOrderAndImportTimesDiffer() {
+        val first = ProfileItem(configType = EConfigType.VLESS, remarks = "first", addedTime = 10L)
+        val second = ProfileItem(configType = EConfigType.CUSTOM, remarks = "second", addedTime = 11L)
+        assertEquals(true, ProfileReplacement.hasSameSubscriptionProfiles(
+            listOf(first to null, second to "config"),
+            listOf(second.copy(addedTime = 21L) to "config", first.copy(addedTime = 22L) to null),
+        ))
+    }
+
+    @Test fun replacementDetectsProfileAndRawPayloadEdits() {
+        val item = ProfileItem(configType = EConfigType.CUSTOM, remarks = "stored")
+        assertEquals(false, ProfileReplacement.hasSameSubscriptionProfiles(
+            listOf(item to "old"), listOf(item to "new"),
+        ))
+        assertEquals(false, ProfileReplacement.hasSameSubscriptionProfiles(
+            listOf(item to "old"), listOf(item.copy(remarks = "updated") to "old"),
+        ))
+    }
 }

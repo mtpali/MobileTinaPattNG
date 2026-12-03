@@ -1,21 +1,30 @@
 package com.v2ray.ang.fmt
 
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.core.WireguardReservedPolicy
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.idnHost
 import com.v2ray.ang.extension.nullIfBlank
 import com.v2ray.ang.extension.removeWhiteSpace
+import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
 import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.util.Base64
 
 object WireguardFmt : FmtBase() {
-    /**
-     * Parses a URI string into a ProfileItem object.
-     *
-     * @param str the URI string to parse
-     * @return the parsed ProfileItem object, or null if parsing fails
-     */
+    private val interfaceSection = Regex("(?im)^\\s*\\[interface]\\s*$")
+    private val peerSection = Regex("(?im)^\\s*\\[peer]\\s*$")
+    private val amneziaKeys = setOf(
+        "jc", "jmin", "jmax", "s1", "s2", "s3", "s4",
+        "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
+        "headerprotectionkey", "contentpaddingaddition", "rekeyaftertime",
+        "rekeytimeout", "rejectaftertime", "keepalivetimeout",
+        "maxhandshakeattempts", "randomizepackettrailers", "disablecookiereplies",
+    )
+
     fun parse(str: String): ProfileItem? {
         val config = ProfileItem.create(EConfigType.WIREGUARD)
 
@@ -26,54 +35,70 @@ object WireguardFmt : FmtBase() {
         config.remarks = Utils.decodeURIComponent(uri.fragment.orEmpty()).let { it.ifEmpty { "none" } }
         config.server = uri.idnHost
         config.serverPort = uri.port.toString()
-
         config.secretKey = uri.userInfo.orEmpty()
-        config.localAddress = queryParam["address"] ?: ""
+        config.localAddress = queryParam["address"] ?: AppConfig.WIREGUARD_LOCAL_ADDRESS_V4
         config.publicKey = queryParam["publickey"].orEmpty()
         config.preSharedKey = queryParam["presharedkey"]?.nullIfBlank()
         config.mtu = Utils.parseInt(queryParam["mtu"] ?: AppConfig.WIREGUARD_LOCAL_MTU)
-        config.remoteDNS = queryParam["dns"] ?: ""
-        config.reserved = queryParam["reserved"] ?: "0,0,0"
+        config.remoteDNS = queryParam["dns"] ?: AppConfig.WIREGUARD_LOCAL_REMOTE_DNS
+        config.reserved = WireguardReservedPolicy.outboundBytes(queryParam["reserved"])?.joinToString(",")
+        config.allowedIPs = queryParam["allowedips"]
+        config.keepAlive = queryParam["keepalive"]?.toIntOrNull()?.takeIf { it >= 0 }
         config.finalMask = (queryParam["fm"] ?: queryParam["finalmask"] ?: queryParam["finalMask"])?.nullIfBlank()
         config.dialMode = queryParam["dialMode"]
 
         return config
     }
 
-    /**
-     * Parses a Wireguard configuration file string into a ProfileItem object.
-     *
-     * @param str the Wireguard configuration file string to parse
-     * @return the parsed ProfileItem object, or null if parsing fails
-     */
-    fun parseWireguardConfFile(str: String): ProfileItem {
+    fun parseAmneziaWG(str: String): ProfileItem? {
+        val payload = str.substringAfter("://", "").substringBefore('#')
+        if (payload.isBlank()) return null
+        val name = str.substringAfter('#', "").takeIf { it.isNotEmpty() }
+            ?.let { URLDecoder.decode(it, Charsets.UTF_8.name()) }
+
+        return runCatching {
+            parseWireguardConfFile(
+                decodeBase64Url(payload).toString(Charsets.UTF_8),
+                forceAmnezia = true,
+                profileName = name,
+            )
+        }.getOrNull()
+    }
+
+    fun parseWireguardConfFile(
+        str: String,
+        forceAmnezia: Boolean = false,
+        profileName: String? = null,
+    ): ProfileItem {
+        val normalizedConfig = normalizeConfText(str)
         val config = ProfileItem.create(EConfigType.WIREGUARD)
-
-        val interfaceParams: MutableMap<String, String> = mutableMapOf()
-        val peerParams: MutableMap<String, String> = mutableMapOf()
-
+        val interfaceParams = linkedMapOf<String, String>()
+        val peerParams = linkedMapOf<String, String>()
+        val interfaceAddresses = mutableListOf<String>()
         var currentSection: String? = null
 
-        str.lines().forEach { line ->
+        normalizedConfig.lines().forEach { line ->
             val trimmedLine = line.trim()
-
-            if (trimmedLine.isEmpty() || trimmedLine.startsWith("#")) {
+            if (trimmedLine.isEmpty() || trimmedLine.startsWith("#") || trimmedLine.startsWith(";")) {
                 return@forEach
             }
 
             when {
-                trimmedLine.startsWith("[Interface]", ignoreCase = true) -> currentSection = "Interface"
-                trimmedLine.startsWith("[Peer]", ignoreCase = true) -> currentSection = "Peer"
+                trimmedLine.equals("[Interface]", ignoreCase = true) -> currentSection = "Interface"
+                trimmedLine.equals("[Peer]", ignoreCase = true) -> currentSection = "Peer"
                 else -> {
-                    if (currentSection != null) {
-                        val parts = trimmedLine.split("=", limit = 2).map { it.trim() }
-                        if (parts.size == 2) {
-                            val key = parts[0].lowercase()
-                            val value = parts[1]
-                            when (currentSection) {
-                                "Interface" -> interfaceParams[key] = value
-                                "Peer" -> peerParams[key] = value
+                    val parts = trimmedLine.split("=", limit = 2).map { it.trim() }
+                    if (parts.size == 2) {
+                        when (currentSection) {
+                            "Interface" -> {
+                                val key = parts[0].lowercase()
+                                if (key == "address") {
+                                    interfaceAddresses += parts[1]
+                                } else {
+                                    interfaceParams[key] = parts[1]
+                                }
                             }
+                            "Peer" -> peerParams[parts[0].lowercase()] = parts[1]
                         }
                     }
                 }
@@ -81,59 +106,222 @@ object WireguardFmt : FmtBase() {
         }
 
         config.secretKey = interfaceParams["privatekey"].orEmpty()
-        config.remarks = System.currentTimeMillis().toString()
-        config.localAddress = interfaceParams["address"] ?: ""
+        config.remarks = profileName ?: System.currentTimeMillis().toString()
+        config.localAddress = interfaceAddresses
+            .flatMap { it.split(',') }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString("\n")
+            .ifEmpty { AppConfig.WIREGUARD_LOCAL_ADDRESS_V4 }
         config.mtu = Utils.parseInt(interfaceParams["mtu"] ?: AppConfig.WIREGUARD_LOCAL_MTU)
-        config.remoteDNS = interfaceParams["dns"] ?: ""
+        config.remoteDNS = interfaceParams["dns"] ?: AppConfig.WIREGUARD_LOCAL_REMOTE_DNS
         config.publicKey = peerParams["publickey"].orEmpty()
         config.preSharedKey = peerParams["presharedkey"]?.nullIfBlank()
-        val endpoint = peerParams["endpoint"].orEmpty()
-        val (server, port) = when {
-            // IPv6
-            endpoint.startsWith("[") ->
-                endpoint.substringAfter("[").substringBefore("]") to
-                        endpoint.substringAfter("]").removePrefix(":")
-            // Domain/IPv4
-            endpoint.count { it == ':' } == 1 ->
-                endpoint.substringBefore(":") to endpoint.substringAfter(":")
-            // No port
-            else -> endpoint to ""
+        config.allowedIPs = peerParams["allowedips"]?.takeIf { it.isNotBlank() }
+            ?: "0.0.0.0/0,::/0"
+        config.keepAlive = peerParams["persistentkeepalive"]?.toIntOrNull()?.takeIf { it >= 0 }
+        parseEndpoint(peerParams["endpoint"].orEmpty()).also {
+            config.server = it.first
+            config.serverPort = it.second
         }
-        config.server = server
-        config.serverPort = port
-        config.reserved = peerParams["reserved"] ?: "0,0,0"
+        config.reserved = WireguardReservedPolicy.outboundBytes(peerParams["reserved"])?.joinToString(",")
+
+        config.isAmneziaWG = forceAmnezia || interfaceParams.keys.any(amneziaKeys::contains)
+        if (config.isAmneziaWG) {
+            config.awgJc = interfaceParams.intValue("jc")
+            config.awgJmin = interfaceParams.intValue("jmin")
+            config.awgJmax = interfaceParams.intValue("jmax")
+            config.awgS1 = interfaceParams.intValue("s1")
+            config.awgS2 = interfaceParams.intValue("s2")
+            config.awgS3 = interfaceParams.intValue("s3")
+            config.awgS4 = interfaceParams.intValue("s4")
+            config.awgH1 = interfaceParams["h1"]
+            config.awgH2 = interfaceParams["h2"]
+            config.awgH3 = interfaceParams["h3"]
+            config.awgH4 = interfaceParams["h4"]
+            config.awgI1 = interfaceParams["i1"]
+            config.awgI2 = interfaceParams["i2"]
+            config.awgI3 = interfaceParams["i3"]
+            config.awgI4 = interfaceParams["i4"]
+            config.awgI5 = interfaceParams["i5"]
+            config.awgHeaderProtectionKey = interfaceParams["headerprotectionkey"]
+            config.awgContentPaddingAddition = interfaceParams["contentpaddingaddition"]
+            config.awgRekeyAfterTime = interfaceParams["rekeyaftertime"]
+            config.awgRekeyTimeout = interfaceParams["rekeytimeout"]
+            config.awgRejectAfterTime = interfaceParams["rejectaftertime"]
+            config.awgKeepaliveTimeout = interfaceParams["keepalivetimeout"]
+            config.awgMaxHandshakeAttempts = interfaceParams["maxhandshakeattempts"]
+            config.awgRandomizePacketTrailers =
+                interfaceParams["randomizepackettrailers"].asBoolean()
+            config.awgDisableCookieReplies =
+                interfaceParams["disablecookiereplies"].asBoolean()
+        }
         config.finalMask = (peerParams["finalmask"] ?: peerParams["fm"] ?: interfaceParams["finalmask"] ?: interfaceParams["fm"])?.nullIfBlank()
+        config.dialMode = interfaceParams["dialmode"]?.nullIfBlank()
 
         return config
     }
 
-
     /**
-     * Converts a ProfileItem object to a URI string.
-     *
-     * @param config the ProfileItem object to convert
-     * @return the converted URI string
+     * Normalizes WireGuard/AmneziaWG INI copied from files, messages, or Markdown.
+     * Some Android clipboards prepend invisible Unicode characters, while chat apps
+     * commonly wrap configuration blocks in ```ini fences.
      */
+    fun normalizeConfText(str: String): String {
+        var normalized = str.trim()
+            .trimStart('\uFEFF', '\u200B', '\u2060')
+            .trim()
+
+        if (normalized.startsWith("```")) {
+            normalized = normalized.substringAfter('\n', "")
+            if (normalized.trimEnd().endsWith("```")) {
+                normalized = normalized.trimEnd().dropLast(3)
+            }
+        }
+
+        return normalized.trim()
+    }
+
+    fun isWireguardConf(str: String): Boolean {
+        val normalized = normalizeConfText(str)
+        return interfaceSection.containsMatchIn(normalized) &&
+                peerSection.containsMatchIn(normalized)
+    }
+
     fun toUri(config: ProfileItem): String {
-        val dicQuery = HashMap<String, String>()
+        val query = hashMapOf<String, String>()
+        query["publickey"] = config.publicKey.orEmpty()
+        WireguardReservedPolicy.outboundBytes(config.reserved)?.let { query["reserved"] = it.joinToString(",") }
+        query["address"] = config.localAddress
+            .orEmpty()
+            .split(',', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString(",")
+        config.mtu?.let { query["mtu"] = it.toString() }
+        config.remoteDNS?.takeIf { it.isNotBlank() }?.let { query["dns"] = it.removeWhiteSpace().orEmpty() }
+        config.finalMask?.takeIf { it.isNotBlank() }?.let { query["fm"] = it }
+        config.preSharedKey?.let { query["presharedkey"] = it.removeWhiteSpace().orEmpty() }
+        config.allowedIPs?.takeIf { it.isNotBlank() }?.let {
+            query["allowedips"] = it.removeWhiteSpace().orEmpty()
+        }
+        config.keepAlive?.takeIf { it >= 0 }?.let { query["keepalive"] = it.toString() }
+        config.dialMode?.nullIfBlank()?.let { query["dialMode"] = it }
+        return toUri(config, config.secretKey, query)
+    }
 
-        dicQuery["publickey"] = config.publicKey.orEmpty()
-        if (config.reserved != null) {
-            dicQuery["reserved"] = config.reserved.removeWhiteSpace().orEmpty()
-        }
-        dicQuery["address"] = config.localAddress.removeWhiteSpace().orEmpty()
-        if (config.mtu != null) {
-            dicQuery["mtu"] = config.mtu.toString()
-        }
-        if (config.preSharedKey != null) {
-            dicQuery["presharedkey"] = config.preSharedKey.removeWhiteSpace().orEmpty()
-        }
-        if (config.remoteDNS != null) {
-            dicQuery["dns"] = config.remoteDNS.removeWhiteSpace().orEmpty()
-        }
-        config.finalMask?.nullIfBlank()?.let { dicQuery["fm"] = it }
-        config.dialMode?.nullIfBlank()?.let { dicQuery["dialMode"] = it }
+    fun exportUri(config: ProfileItem): String {
+        if (!config.isAmneziaWG) return AppConfig.WIREGUARD + toUri(config)
 
-        return toUri(config, config.secretKey, dicQuery)
+        val payload = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(toConf(config).toByteArray())
+        val name = config.remarks.takeIf { it.isNotBlank() }
+            ?.let { URLEncoder.encode(it, Charsets.UTF_8.name()).replace("+", "%20") }
+        return buildString {
+            append(AppConfig.AMNEZIAWG)
+            append(payload)
+            if (name != null) append('#').append(name)
+        }
+    }
+
+    fun toConf(config: ProfileItem): String = buildString {
+        appendLine("[Interface]")
+        appendLine("PrivateKey = ${config.secretKey.orEmpty()}")
+        config.localAddress
+            .orEmpty()
+            .split(',', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .forEach { appendLine("Address = $it") }
+        config.mtu?.let { appendLine("MTU = $it") }
+        config.remoteDNS?.takeIf { it.isNotBlank() }?.let { appendLine("DNS = $it") }
+        config.finalMask?.takeIf { it.isNotBlank() }?.let { appendLine("FinalMask = ${JsonUtil.parseString(it)?.toString() ?: it}") }
+
+        config.dialMode?.nullIfBlank()?.let { appendLine("DialMode = $it") }
+        if (config.isAmneziaWG) {
+            appendInt("Jc", config.awgJc)
+            appendInt("Jmin", config.awgJmin)
+            appendInt("Jmax", config.awgJmax)
+            appendInt("S1", config.awgS1)
+            appendInt("S2", config.awgS2)
+            appendInt("S3", config.awgS3)
+            appendInt("S4", config.awgS4)
+            appendValue("H1", config.awgH1)
+            appendValue("H2", config.awgH2)
+            appendValue("H3", config.awgH3)
+            appendValue("H4", config.awgH4)
+            appendValue("I1", config.awgI1)
+            appendValue("I2", config.awgI2)
+            appendValue("I3", config.awgI3)
+            appendValue("I4", config.awgI4)
+            appendValue("I5", config.awgI5)
+            appendValue("HeaderProtectionKey", config.awgHeaderProtectionKey)
+            appendValue("ContentPaddingAddition", config.awgContentPaddingAddition)
+            appendValue("RekeyAfterTime", config.awgRekeyAfterTime)
+            appendValue("RekeyTimeout", config.awgRekeyTimeout)
+            appendValue("RejectAfterTime", config.awgRejectAfterTime)
+            appendValue("KeepaliveTimeout", config.awgKeepaliveTimeout)
+            appendValue("MaxHandshakeAttempts", config.awgMaxHandshakeAttempts)
+            if (config.awgRandomizePacketTrailers) appendLine("RandomizePacketTrailers = true")
+            if (config.awgDisableCookieReplies) appendLine("DisableCookieReplies = true")
+        }
+
+
+        appendLine()
+        appendLine("[Peer]")
+        appendLine("PublicKey = ${config.publicKey.orEmpty()}")
+        config.preSharedKey?.takeIf { it.isNotBlank() }?.let {
+            appendLine("PreSharedKey = $it")
+        }
+        appendLine("Endpoint = ${Utils.getIpv6Address(config.server)}:${config.serverPort.orEmpty()}")
+        config.allowedIPs?.takeIf { it.isNotBlank() }?.let {
+            appendLine("AllowedIPs = ${it.replace('\n', ',')}")
+        }
+        config.keepAlive?.takeIf { it >= 0 }?.let {
+            appendLine("PersistentKeepalive = $it")
+        }
+        WireguardReservedPolicy.outboundBytes(config.reserved)?.let {
+            appendLine("Reserved = ${it.joinToString(",")}")
+        }
+    }
+
+    private fun parseEndpoint(endpoint: String): Pair<String, String> {
+        if (endpoint.startsWith('[')) {
+            val separator = endpoint.lastIndexOf("]:")
+            if (separator > 0) {
+                return endpoint.substring(1, separator) to endpoint.substring(separator + 2)
+            }
+        }
+        val separator = endpoint.lastIndexOf(':')
+        return if (separator > 0) {
+            endpoint.substring(0, separator) to endpoint.substring(separator + 1)
+        } else {
+            endpoint to ""
+        }
+    }
+
+    private fun decodeBase64Url(value: String): ByteArray {
+        val normalized = value.replace('-', '+').replace('_', '/')
+        val padded = normalized.padEnd((normalized.length + 3) / 4 * 4, '=')
+        return Base64.getDecoder().decode(padded)
+    }
+
+    private fun Map<String, String>.intValue(name: String): Int =
+        get(name)?.toIntOrNull() ?: 0
+
+    private fun String?.asBoolean(): Boolean = when (this?.trim()?.lowercase()) {
+        "1", "true", "yes", "on" -> true
+        else -> false
+    }
+
+    private fun StringBuilder.appendInt(name: String, value: Int) {
+        if (value != 0) appendLine("$name = $value")
+    }
+
+    private fun StringBuilder.appendValue(name: String, value: String?) {
+        if (!value.isNullOrBlank()) appendLine("$name = $value")
     }
 }

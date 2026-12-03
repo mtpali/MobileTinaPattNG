@@ -2,6 +2,7 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.text.TextUtils
+import java.io.File
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.v2ray.ang.AppConfig
@@ -30,6 +31,22 @@ object CoreConfigManager {
     private var initConfigCache: String? = null
     private var initConfigCacheWithTun: String? = null
 
+    private fun compactGeoIpAvailable(context: Context): Boolean {
+        val path = Utils.userAssetPath(context)
+        if (path.isBlank()) return false
+        val file = File(path, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
+        return file.isFile && file.length() >= 64L * 1024L
+    }
+
+    private fun applyIranBypass(result: ConfigResult): ConfigResult =
+        IranDomainBypass.applyToRuntimeConfig(
+            result,
+            enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_IR_DOMAINS, true),
+            allowDestinationOverride = MmkvManager.decodeSettingsBool(
+                AppConfig.PREF_SNIFFING_ENABLED, AppConfig.DEFAULT_SNIFFING_ENABLED
+            ),
+        )
+
     //region get config function
 
     /**
@@ -44,7 +61,7 @@ object CoreConfigManager {
                     errorMessage = "Failed to build config context"
                 )
             if (configContext.isCustom) {
-                return buildV2rayCustomConfig(configContext, routeAether = true)
+                return applyIranBypass(buildV2rayCustomConfig(configContext, routeAether = true))
             }
             val unresolved = configContext.resolvedOutbounds.firstNotNullOfOrNull { it.unresolvedHop } ?: configContext.unresolvedTarget
             unresolvedNameFailure(context, guid, unresolved)?.let { return it }
@@ -68,7 +85,7 @@ object CoreConfigManager {
                 // The key of the exit-node carries the content of that profile, so that a test tells it from a changed one.
                 withNodeContent(routed, node)
             }
-            return toConfigResult(context, configContext, v2rayConfig, core)
+            return applyIranBypass(toConfigResult(context, configContext, v2rayConfig, core))
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to get V2ray config", e)
             return ConfigResult(
@@ -148,6 +165,7 @@ object CoreConfigManager {
 
         val json = JsonUtil.parseString(raw)?.takeIf { it.isJsonObject }?.asJsonObject ?: return result
 
+        GeoIpRuleResolver.normalizeCustomRouting(json, compactGeoIpAvailable(context))
         val dependency = AetherDependency.ofCustom(json)
         aetherFailure(context, configContext.guid, dependency)?.let { return it }
         if (dependency is AetherDependency.Single) {
@@ -967,7 +985,7 @@ object CoreConfigManager {
         }
         val fakedns = MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED, true)
         val sniffAllTlsAndHttp =
-            MmkvManager.decodeSettingsBool(AppConfig.PREF_SNIFFING_ENABLED, true) != false
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_SNIFFING_ENABLED, AppConfig.DEFAULT_SNIFFING_ENABLED) != false
         inbound1.sniffing?.enabled = fakedns || sniffAllTlsAndHttp
         inbound1.sniffing?.routeOnly =
             MmkvManager.decodeSettingsBool(AppConfig.PREF_ROUTE_ONLY_ENABLED, false)
@@ -1665,17 +1683,9 @@ object CoreConfigManager {
 
         val rule = JsonUtil.fromJson(JsonUtil.toJson(item), V2rayConfig.RoutingBean.RulesBean::class.java) ?: return
 
-        // Replace specific geoip rules with ext versions
+        // Use the optional compact database only when it is actually present.
         rule.ip?.let { ipList ->
-            val updatedIpList = ArrayList<String>()
-            ipList.forEach { ip ->
-                when (ip) {
-                    AppConfig.GEOIP_CN -> updatedIpList.add("ext:${AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT}:cn")
-                    AppConfig.GEOIP_PRIVATE -> updatedIpList.add("ext:${AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT}:private")
-                    else -> updatedIpList.add(ip)
-                }
-            }
-            rule.ip = updatedIpList
+            rule.ip = ArrayList(GeoIpRuleResolver.resolve(ipList, compactGeoIpAvailable(context)))
         }
 
         if (SettingsManager.canUseProcessRouting()) {

@@ -30,7 +30,10 @@ class UrlSchemeActivity : BaseComponentActivity() {
                     when (event) {
                         is UrlSchemeViewModel.UrlSchemeViewModelEvent.ImportFinished -> {
                             startActivity(Intent(this@UrlSchemeActivity, MainActivity::class.java).apply {
-                                if (event.imported) putExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, true)
+                                if (event.imported) {
+                                    putExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, true)
+                                    putExtra(AppConfig.EXTRA_IMPORTED_GROUP, event.groupId)
+                                }
                             })
                             finish()
                         }

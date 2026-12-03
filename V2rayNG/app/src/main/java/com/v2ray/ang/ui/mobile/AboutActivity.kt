@@ -1,151 +1,140 @@
 package com.v2ray.ang.ui.mobile
 
-import android.content.Intent
-import android.os.Bundle
-import android.webkit.WebView
-import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
-import com.v2ray.ang.ui.TranslatorsActivity
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
-import com.v2ray.ang.ui.mobile.compose.AppTopBar
-import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
-import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
-import com.v2ray.ang.ui.mobile.compose.VersionInfoBlock
-import com.v2ray.ang.vm.AboutViewModel
+import com.v2ray.ang.ui.q
+import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AboutActivity : BaseComponentActivity() {
 
-    private val viewModel: AboutViewModel by viewModels()
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-    }
-
     @Composable
     override fun ScreenContent() {
-        AboutScreen(
-            viewModel = viewModel,
-            onBackClick = { finish() },
-            onTranslatorsClick = {
-                startActivity(Intent(this, TranslatorsActivity::class.java))
-            }
-        )
-    }
-}
-
-@Composable
-fun AboutScreen(
-    viewModel: AboutViewModel,
-    onBackClick: () -> Unit,
-    onTranslatorsClick: () -> Unit
-) {
-    val context = LocalContext.current
-    var showOssDialog by remember { mutableStateOf(false) }
-
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            AppTopBar(
-                title = stringResource(R.string.title_about),
-                onBackClick = onBackClick
-            )
+        val brand by produceState<List<String>>(emptyList()) {
+            value = withContext(Dispatchers.IO) { (0..8).map(q::a) }
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-        ) {
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_source_code_24dp),
-                title = stringResource(R.string.title_source_code),
-                onClick = { viewModel.openSourceCodeUrl(context) }
-            )
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.license_24px),
-                title = stringResource(R.string.title_oss_license),
-                onClick = { showOssDialog = true }
-            )
-            // The Aether binary is not a Gradle dependency, so the generated license report
-            // cannot list it; its AGPL-3.0 notice and source link live here instead.
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.license_24px),
-                title = stringResource(R.string.title_aether_core),
-                subtitle = stringResource(R.string.summary_aether_core),
-                onClick = { viewModel.openAetherCoreUrl(context) }
-            )
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_translate_24dp),
-                title = stringResource(R.string.title_translators),
-                onClick = onTranslatorsClick
-            )
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_feedback_24dp),
-                title = stringResource(R.string.title_pref_feedback),
-                onClick = { viewModel.openIssuesUrl(context) }
-            )
-            // PattNG: the Telegram channel is in the main drawer, in the place of upstream's Promotion.
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_privacy_24dp),
-                title = stringResource(R.string.title_privacy_policy),
-                onClick = { viewModel.openPrivacyPolicyUrl(context) }
-            )
-            VersionInfoBlock(
-                versionText = viewModel.versionText,
-                appIdText = viewModel.appIdText
-            )
-            NavigationBarsSpacer()
-        }
-    }
+        val background = colorResource(R.color.mobiletina_about_background)
+        val foreground = colorResource(R.color.mobiletina_about_text)
+        val cardColor = colorResource(R.color.mobiletina_about_card)
+        val border = BorderStroke(1.dp, colorResource(R.color.mobiletina_about_stroke))
+        val cardShape = RoundedCornerShape(16.dp)
 
-    if (showOssDialog) {
-        AlertDialog(
-            onDismissRequest = { showOssDialog = false },
-            title = { Text(stringResource(R.string.title_oss_license)) },
-            text = {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            loadUrl("file:///android_asset/open_source_licenses.html")
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 300.dp)
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showOssDialog = false }) {
-                    Text(stringResource(R.string.action_ok))
+        Column(Modifier.fillMaxSize().background(background).statusBarsPadding().navigationBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = ::finish) {
+                    Icon(painterResource(R.drawable.ic_mobiletina_back_24dp), stringResource(R.string.action_back), tint = foreground)
                 }
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.padding(bottom = 60.dp)
-        )
+                Text(stringResource(R.string.product_about), Modifier.padding(start = 8.dp), color = foreground, fontSize = 20.sp)
+            }
+            Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            ) {
+                Text(
+                    stringResource(R.string.mobiletina_store_page_title),
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    color = foreground,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    brand.getOrElse(8) { "" },
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 22.dp),
+                    color = colorResource(R.color.mobiletina_about_muted),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                )
+                brand.take(4).forEachIndexed { index, url ->
+                    val telegram = index == 3
+                    Surface(
+                        onClick = {
+                            if (telegram) Utils.openTelegram(this@AboutActivity, url)
+                            else Utils.openUri(this@AboutActivity, url)
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = if (telegram) 24.dp else 12.dp).height(70.dp),
+                        shape = cardShape,
+                        color = cardColor,
+                        border = border,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                brand[index + 4],
+                                Modifier.weight(1f).padding(start = 16.dp, end = 18.dp),
+                                color = foreground,
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Right,
+                            )
+                            Box(
+                                Modifier.width(5.dp).fillMaxHeight()
+                                    .background(if (telegram) Color(0xFF229ED9) else Color(0xFFE4405F)),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    stringResource(R.string.mobiletina_store_address_section),
+                    Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    color = foreground,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                listOf(R.string.mobiletina_store_address_branch_1, R.string.mobiletina_store_address_branch_2)
+                    .forEachIndexed { index, address ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = if (index == 0) 12.dp else 0.dp),
+                            shape = cardShape,
+                            color = cardColor,
+                            border = border,
+                        ) {
+                            Text(
+                                stringResource(address),
+                                Modifier.fillMaxWidth().padding(18.dp),
+                                color = colorResource(R.color.mobiletina_about_body),
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Right,
+                            )
+                        }
+                    }
+            }
+        }
     }
 }

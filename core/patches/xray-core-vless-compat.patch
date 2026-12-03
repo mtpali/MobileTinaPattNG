@@ -1,0 +1,66 @@
+--- a/infra/conf/xray.go
++++ b/infra/conf/xray.go
+@@ -231,8 +231,2 @@
+-	if vlessCfg, ok := rawConfig.(*VLessOutboundConfig); ok {
+-		if vlessCfg.Encryption != "" && vlessCfg.Encryption != "none" {
+-			return nil
+-		}
+-		if requiresTransportSecurity(vlessCfg.Address) {
+-			return errors.New("vless without TLS or other encryption is prohibited unless the server address is a private IP or domain")
+-		}
+-	}
++	// Preserve PattNG's plain VLESS compatibility while enforcing the Trojan policy.
++	// VLESS Build still validates encryption and flow, and XDrive checks remain separate.
+@@ -384,3 +378,3 @@
+-	//if err := validateOutboundTransportSecurity(rawConfig, senderSettings); err != nil {
+-	//	return nil, err
+-	//}
++	if err := validateOutboundTransportSecurity(rawConfig, senderSettings); err != nil {
++		return nil, err
++	}
+diff --git a/infra/conf/vless.go b/infra/conf/vless.go
+--- a/infra/conf/vless.go
++++ b/infra/conf/vless.go
+@@ -258,0 +259,6 @@
++type legacyVLessOutboundVnext struct {
++	Address *Address          `json:"address"`
++	Port    uint16            `json:"port"`
++	Users   []json.RawMessage `json:"users"`
++}
++
+@@ -271,0 +278,2 @@
++
++	Vnext []legacyVLessOutboundVnext `json:"vnext"`
+@@ -275,0 +284,32 @@
++
++	if c.Address == nil && c.Vnext != nil {
++		if len(c.Vnext) != 1 {
++			return nil, errors.New(`VLESS settings: "vnext" should have one and only one member`)
++		}
++		endpoint := c.Vnext[0]
++		if endpoint.Address == nil {
++			return nil, errors.New(`VLESS vnext: "address" is not set`)
++		}
++		if len(endpoint.Users) != 1 {
++			return nil, errors.New(`VLESS vnext: "users" should have one and only one member`)
++		}
++		var user protocol.User
++		var account vless.Account
++		if err := json.Unmarshal(endpoint.Users[0], &user); err != nil {
++			return nil, errors.New(`VLESS users: invalid user`).Base(err)
++		}
++		if err := json.Unmarshal(endpoint.Users[0], &account); err != nil {
++			return nil, errors.New(`VLESS users: invalid user`).Base(err)
++		}
++		if account.Reverse != nil {
++			return nil, errors.New(`VLESS users: please use simplified outbound's config style to use "reverse"`)
++		}
++		legacy := *c
++		c = &legacy
++		c.Address, c.Port = endpoint.Address, endpoint.Port
++		c.Level, c.Email = user.Level, user.Email
++		c.Id, c.Flow, c.Encryption = account.Id, account.Flow, account.Encryption
++		c.Reverse = nil
++		c.Testpre, c.Testseed = account.Testpre, account.Testseed
++	}
++

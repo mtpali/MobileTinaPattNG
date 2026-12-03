@@ -29,11 +29,15 @@ data class MainUiState(
     val selectedGuid: String? = null,
     val isRunning: Boolean = false,
     val isTesting: Boolean = false,
+    val smartConnecting: Boolean = false,
+    val connectionFailed: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,
     val confirmRemove: Boolean = false,
     val doubleColumnDisplay: Boolean = false,
+    val showImportedProfiles: Boolean = false,
+    val importedSubscriptionExpired: Boolean = false,
     val shareQRCodeBitmap: Bitmap? = null,
     /**
      * PattNG: a move of a profile the storage refused, still to be told, by a number of its own, so that a refusal set
@@ -52,6 +56,7 @@ sealed interface MainAction {
     data object RefreshServiceState : MainAction
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
+    data object SmartConnect : MainAction
     data object TestCurrentServer : MainAction
     data object TestAllServers : MainAction
     data object TestRealAllServers : MainAction

@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.system.OsConstants
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
@@ -19,10 +21,12 @@ import com.v2ray.ang.dto.OutboundTrafficStat
 import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.core.MobileTinaSessionLimiter
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
@@ -44,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
+import libv2ray.Libv2ray
 import libv2ray.ProcessFinder
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
@@ -54,7 +59,7 @@ object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
-    private var currentConfig: ProfileItem? = null
+    @Volatile private var currentConfig: ProfileItem? = null
 
     /** The Aether core the running configuration depends on, null when it has no Aether outbound. */
     private var currentAether: AetherCore? = null
@@ -65,6 +70,10 @@ object CoreServiceManager {
     @Volatile
     private var networkMonitor: NetworkMonitor? = null
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val amneziaResumePolicy = AmneziaResumePolicy()
+    private val amneziaRecoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var amneziaRecoveryJob: Job? = null
+    private val amneziaRecoveryLock = Any()
 
     /** Owns the Aether warm-up wait; cancelled on every start and stop so a stale wait cannot report. */
     private val aetherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -85,7 +94,7 @@ object CoreServiceManager {
             field = value
             val service = value?.get()?.getService()
             CoreNativeManager.initCoreEnv(service)
-            if (service != null && processFinder == null) {
+            if (service != null && processFinder == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 processFinder = XrayProcessFinder(service)
                 coreController.registerProcessFinder(processFinder)
             }
@@ -161,7 +170,11 @@ object CoreServiceManager {
         ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
 
         currentVpnInterface = vpnInterface
+        // Shared with the expiry worker so a profile is never retired while startup is in flight.
+        MmkvManager.encodeSettings(AppConfig.CACHE_SERVICE_RUNNING, true)
         launchCore(service, vpnInterface)
+        // One monotonic 24-hour limit for the continuous session; a network reload must not reset it.
+        MobileTinaSessionLimiter.schedule(service)
         startNetworkMonitor(service)
     }
 
@@ -181,6 +194,9 @@ object CoreServiceManager {
     ): Boolean {
         val guid = MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
+        if (config.isSubscriptionRetirementMarker()) {
+            throw StartFailure(service.getString(R.string.product_subscription_expired))
+        }
 
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
@@ -424,10 +440,18 @@ object CoreServiceManager {
      */
     fun stopCoreLoop(): Boolean {
         connectionTestScope.coroutineContext.cancelChildren()
-        val service = getService() ?: return false
+        val service = getService()
+        if (service == null) {
+            markServiceStoppedAndAcknowledge()
+            return false
+        }
+        MobileTinaSessionLimiter.cancel(service)
 
         networkMonitor?.unregister()
         networkMonitor = null
+        amneziaRecoveryJob?.cancel()
+        amneziaRecoveryJob = null
+        amneziaResumePolicy.reset()
         currentVpnInterface = null
         // First, so that nothing further down posts the notification again: the proxy-only and the
         // root service tear down in onDestroy, out of the foreground already, where a post outlives them.
@@ -435,13 +459,20 @@ object CoreServiceManager {
         cancelAetherWarmUp()
         AetherCoreManager.stop()
 
-        if (isRunning()) {
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    coreController.stopLoop()
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
+        // A network reload owns the core until it reaches releaseAfterStoppedReload.
+        // Do not acknowledge an expiry stop in the middle of that handover.
+        if (!isReloading) {
+            if (isRunning()) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        coreController.stopLoop()
+                        markServiceStoppedAndAcknowledge()
+                    } catch (e: Exception) {
+                        LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
+                    }
                 }
+            } else {
+                markServiceStoppedAndAcknowledge()
             }
         }
 
@@ -461,6 +492,15 @@ object CoreServiceManager {
         }
 
         return true
+    }
+
+    private fun markServiceStoppedAndAcknowledge() {
+        MmkvManager.encodeSettings(AppConfig.CACHE_SERVICE_RUNNING, false)
+        val request = MmkvManager.decodeSettingsLong(AppConfig.CACHE_SERVICE_STOP_REQUEST, 0L)
+        if (request > 0L) {
+            val completed = MmkvManager.decodeSettingsLong(AppConfig.CACHE_SERVICE_STOP_COMPLETED, 0L)
+            MmkvManager.encodeSettings(AppConfig.CACHE_SERVICE_STOP_COMPLETED, maxOf(completed, request))
+        }
     }
 
     /**
@@ -491,6 +531,33 @@ object CoreServiceManager {
      * stop unregisters and clears the monitor and a new start brings its own, so a handover of an earlier
      * monitor reloads nothing; a stop that comes during the reload is told by goesOn and afterwards.
      */
+    private fun requestAmneziaResume() {
+        val monitor = networkMonitor ?: return
+        if (currentConfig?.isAmneziaWG != true) return
+        amneziaRecoveryJob?.cancel()
+        amneziaRecoveryJob = amneziaRecoveryScope.launch {
+            kotlinx.coroutines.delay(750L)
+            ensureActive()
+            refreshAmneziaBindings(monitor)
+        }
+    }
+
+    private fun refreshAmneziaBindings(monitor: NetworkMonitor, duringHandover: Boolean = false): Boolean =
+        synchronized(amneziaRecoveryLock) {
+            if (networkMonitor !== monitor || currentConfig?.isAmneziaWG != true ||
+                !isRunning() || (!duringHandover && isReloading)
+            ) return@synchronized false
+
+            try {
+                Libv2ray.refreshAmneziaBindings()
+                true
+            } catch (error: Exception) {
+                val mode = getService()?.javaClass?.simpleName
+                LogUtil.w(AppConfig.TAG, "AmneziaWG: $mode refresh bindings, guid=${MmkvManager.getSelectServer()}", error)
+                false
+            }
+        }
+
     private fun claimReload(askedBy: NetworkMonitor): Boolean =
         ReloadOutcome.handoverReloads(askedBy, current = networkMonitor, coreRunning = isRunning(), reloading = isReloading)
             .also { if (it) isReloading = true }
@@ -512,16 +579,21 @@ object CoreServiceManager {
         }
 
         try {
-            val tunFd = currentVpnInterface
+            // AmneziaWG can rebind its protected UDP sockets without replacing Xray or the TUN.
+            // If that fails, fall back to PattNG's normal reload while this monitor still owns it.
+            if (refreshAmneziaBindings(askedBy, duringHandover = true)) {
+                LogUtil.i(AppConfig.TAG, "StartCore-Manager: AmneziaWG bindings refreshed")
+            } else if (networkMonitor === askedBy) {
+                val tunFd = currentVpnInterface
+                connectionTestScope.coroutineContext.cancelChildren()
+                LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
-            connectionTestScope.coroutineContext.cancelChildren()
-            LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
-
-            coreController.stopLoop()
-            if (launchCore(service, tunFd, isReload = true, goesOn = { ReloadOutcome.goesOn(askedBy = askedBy, current = networkMonitor) })) {
-                LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
-            } else {
-                LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload given up, the service was stopped while the configuration was built or the Aether ports were checked")
+                coreController.stopLoop()
+                if (launchCore(service, tunFd, isReload = true, goesOn = { ReloadOutcome.goesOn(askedBy = askedBy, current = networkMonitor) })) {
+                    LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
+                } else {
+                    LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload given up, the service was stopped while the configuration was built or the Aether ports were checked")
+                }
             }
         } catch (e: Exception) {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
@@ -593,6 +665,7 @@ object CoreServiceManager {
             AetherCoreManager.stop()
             try {
                 coreController.stopLoop()
+                markServiceStoppedAndAcknowledge()
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop the core a stopped reload started", e)
             }
@@ -716,7 +789,7 @@ object CoreServiceManager {
                 }
             }
         }.invokeOnCompletion { cause ->
-            if (cause is CancellationException) {
+            if (cause != null) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
             }
         }
@@ -773,7 +846,7 @@ object CoreServiceManager {
         private val cm: ConnectivityManager? = context.getSystemService(ConnectivityManager::class.java)
 
         override fun findProcessByConnection(network: String, srcIP: String, srcPort: Long, destIP: String, destPort: Long): Long {
-            if (cm == null) return -1L
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || cm == null) return -1L
             val proto = when (network) {
                 "tcp" -> OsConstants.IPPROTO_TCP
                 "udp" -> OsConstants.IPPROTO_UDP
@@ -874,11 +947,13 @@ object CoreServiceManager {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Screen off")
+                    amneziaResumePolicy.screenOff(SystemClock.elapsedRealtime())
                     NotificationManager.stopSpeedNotification()
                 }
 
                 Intent.ACTION_SCREEN_ON -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Screen on")
+                    if (amneziaResumePolicy.screenOn(SystemClock.elapsedRealtime())) requestAmneziaResume()
                     NotificationManager.startSpeedNotification()
                 }
             }

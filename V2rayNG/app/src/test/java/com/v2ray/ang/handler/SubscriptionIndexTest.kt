@@ -1,13 +1,16 @@
 package com.v2ray.ang.handler
 
+import android.os.SystemClock
 import android.util.Log
 import com.tencent.mmkv.MMKV
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.util.JsonUtil
+import com.v2ray.ang.util.LogUtil
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -103,6 +106,165 @@ class SubscriptionIndexTest {
 
     private fun tested(guid: String, delayMillis: Long) {
         affiliationValues[guid] = JsonUtil.toJson(ServerAffiliationInfo(testDelayMillis = delayMillis))
+    }
+
+    @Test
+    fun protectedSourceRemainsSealedAcrossAStaleWriterAndUserRemovalIsRefused() {
+        mainValues["SUB_IDS"] = """["a"]"""
+        mainValues["SUB_SERVERS_a"] = """["p1"]"""
+        subValues["a"] = JsonUtil.toJson(SubscriptionItem(remarks = "#private", url = "https://example.com/sub"))
+        stored("p1", "a")
+        assertEquals("a", MmkvManager.tryEncodeSubscription("a", SubscriptionItem(remarks = "Brand", url = "https://example.com/sub")))
+        assertTrue(MmkvManager.decodeSubscription("a")!!.actionRestricted)
+        assertFalse(MmkvManager.tryRemoveUserServer("p1"))
+        assertFalse(MmkvManager.tryRemoveUserSubscription("a"))
+        assertNull(MmkvManager.tryEncodeUserSubscription("a") { it.remarks = "Other" })
+        assertEquals(listOf("p1"), MmkvManager.decodeServerList("a"))
+        assertEquals(listOf("a"), MmkvManager.decodeSubsList())
+    }
+
+    @Test
+    fun retirementPreservesTheMarkerGuidInADisabledLocalGroup() {
+        mainValues["SUB_IDS"] = """["remote"]"""
+        mainValues["SUB_SERVERS_remote"] = """["normal","marker"]"""
+        mainValues["SELECTED_SERVER"] = "normal"
+        subValues["remote"] = JsonUtil.toJson(SubscriptionItem(url = "https://example.com/sub"))
+        stored("normal", "remote")
+        profileValues["marker"] = JsonUtil.toJson(ProfileItem.create(EConfigType.SOCKS).apply {
+            subscriptionId = "remote"
+            server = "1"
+            serverPort = "1"
+        })
+        whenever(profiles.encode(any<String>(), any<String>())).thenAnswer {
+            profileValues[it.getArgument(0)] = it.getArgument(1)
+            true
+        }
+        // MmkvManager retains whichever settings handle was initialized first in this test JVM.
+        val boundSettings = MmkvManager::class.java.getDeclaredMethod("getSettingsStorage").run {
+            isAccessible = true
+            invoke(MmkvManager) as MMKV
+        }
+        whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(1_000L)
+        whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(true)
+        try {
+            mockStatic(SystemClock::class.java).use { clock ->
+                clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenReturn(100L)
+                assertFalse(MmkvManager.retireSubscription(999L, "remote", fromMarker = true))
+                assertEquals(listOf("normal", "marker"), MmkvManager.decodeServerList("remote"))
+                assertTrue(MmkvManager.retireSubscription(1_000L, "remote", fromMarker = true))
+            }
+            val localId = MmkvManager.decodeSubsList().single()
+            assertFalse(localId == "remote")
+            val local = MmkvManager.decodeSubscription(localId)!!
+            assertFalse(local.enabled)
+            assertTrue(local.url.isEmpty())
+            assertEquals(listOf("marker"), MmkvManager.decodeServerList(localId))
+            assertEquals(localId, MmkvManager.decodeServerConfig("marker")?.subscriptionId)
+            assertEquals("منقضی شد", MmkvManager.decodeServerConfig("marker")?.remarks)
+            assertFalse(MmkvManager.hasRetirementMarker(localId))
+            assertEquals("marker", MmkvManager.getSelectServer())
+            verify(profiles).removeValuesForKeys(arrayOf("normal"))
+        } finally {
+            whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+            whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(false)
+        }
+    }
+
+    @Test
+    fun directExpiryMarkerClearsEveryGroupAndPersistsTheExpiredState() {
+        val defaultId = AppConfig.DEFAULT_SUBSCRIPTION_ID
+        mainValues["SUB_IDS"] = """["remote","other"]"""
+        mainValues["SUB_SERVERS_$defaultId"] = """["marker"]"""
+        mainValues["SUB_SERVERS_remote"] = """["normal"]"""
+        mainValues["SUB_SERVERS_other"] = """["unrelated"]"""
+        mainValues["SELECTED_SERVER"] = "normal"
+        mainValues["unrelated-setting"] = "keep"
+        subValues["remote"] = JsonUtil.toJson(SubscriptionItem(url = "https://example.com/sub"))
+        subValues["other"] = JsonUtil.toJson(SubscriptionItem(url = "https://example.com/other"))
+        stored("normal", "remote")
+        stored("unrelated", "other")
+        val marker = ProfileItem.create(EConfigType.SOCKS).apply {
+            subscriptionId = defaultId
+            server = "1"
+            serverPort = "1"
+        }
+        var state = 0
+        val boundSettings = MmkvManager::class.java.getDeclaredMethod("getSettingsStorage").run {
+            isAccessible = true
+            invoke(MmkvManager) as MMKV
+        }
+        whenever(boundSettings.decodeInt("IMPORTED_PROFILE_EXPIRY", 0)).thenAnswer { state }
+        doAnswer {
+            state = 0
+            null
+        }.whenever(boundSettings).removeValueForKey("IMPORTED_PROFILE_EXPIRY")
+        whenever(boundSettings.encode(eq("IMPORTED_PROFILE_EXPIRY"), any<Int>())).thenAnswer {
+            state = it.getArgument(1)
+            true
+        }
+        whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(true)
+        doAnswer {
+            profileValues.clear()
+            null
+        }.whenever(profiles).clearAll()
+        doAnswer {
+            subValues.clear()
+            null
+        }.whenever(subs).clearAll()
+        doAnswer {
+            it.getArgument<Array<String>>(0).forEach(mainValues::remove)
+            null
+        }.whenever(main).removeValuesForKeys(any())
+
+        whenever(profiles.encode(any<String>(), any<String>())).thenAnswer {
+            profileValues[it.getArgument<String>(0)] = it.getArgument(1)
+            true
+        }
+        try {
+            mockStatic(SystemClock::class.java).use { clock ->
+                clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenReturn(100L)
+                whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+
+                profileValues["marker"] = JsonUtil.toJson(marker.copy(username = "not-a-marker"))
+                assertFalse(MmkvManager.requestImportedExpiry(0L))
+                profileValues["marker"] = JsonUtil.toJson(marker)
+                assertFalse(MmkvManager.requestImportedExpiry(999L))
+                assertTrue(MmkvManager.requestImportedExpiry(0L))
+                assertTrue(MmkvManager.shouldFinishImportedExpiry())
+                assertFalse(MmkvManager.wasClearedForImportedExpiry())
+
+                whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(1_000L)
+                assertTrue(MmkvManager.clearProfilesAndSubscriptions(1_000L, expiredByImport = true))
+                assertTrue(MmkvManager.wasClearedForImportedExpiry())
+                assertFalse(MmkvManager.hasPendingImportedExpiry())
+                val markerId = MmkvManager.decodeServerList(defaultId).single()
+                assertEquals(setOf(markerId), profileValues.keys)
+                assertEquals(markerId, MmkvManager.getSelectServer())
+                assertEquals("منقضی شد", MmkvManager.decodeServerConfig(markerId)?.remarks)
+                assertFalse(MmkvManager.hasRetirementMarker(defaultId))
+                assertTrue(subValues.isEmpty())
+                assertEquals("keep", mainValues["unrelated-setting"])
+
+                // An interrupted, already authorized cleanup can finish even after removing its marker.
+                state = 2
+                assertTrue(MmkvManager.shouldFinishImportedExpiry())
+                assertTrue(MmkvManager.clearProfilesAndSubscriptions(1_000L, expiredByImport = true))
+                assertTrue(MmkvManager.wasClearedForImportedExpiry())
+
+                whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+                assertTrue(MmkvManager.tryRemoveServer(markerId))
+                assertTrue(MmkvManager.decodeServerList(defaultId).isEmpty())
+                assertEquals(null, MmkvManager.getSelectServer())
+                assertFalse(MmkvManager.restoreImportedExpiryProfile())
+            }
+            verify(raws, org.mockito.kotlin.times(2)).clearAll()
+            verify(affiliations, org.mockito.kotlin.times(2)).clearAll()
+        } finally {
+            whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+            whenever(boundSettings.decodeInt("IMPORTED_PROFILE_EXPIRY", 0)).thenReturn(0)
+            whenever(boundSettings.encode(eq("IMPORTED_PROFILE_EXPIRY"), any<Int>())).thenReturn(false)
+            whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(false)
+        }
     }
 
     @Test
@@ -734,13 +896,23 @@ class SubscriptionIndexTest {
         tested("p1", 100)
         doReturn(false).whenever(affiliations).encode(any<String>(), any<String>())
 
-        mockStatic(Log::class.java).use { log ->
-            MmkvManager.encodeServerTestDelayMillis("p2", 120)
-            MmkvManager.clearAllTestDelayResults(listOf("p1"))
-
-            log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the test result of profile p2")) }
-            log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the cleared test result of profile p1")) }
+        // Use the test's log level, then restore the value shared by the test JVM.
+        val logLevel = LogUtil::class.java.getDeclaredField("cachedMinPriority").apply { isAccessible = true }
+        val levelBefore = logLevel.getInt(null)
+        whenever(settings.decodeString(AppConfig.PREF_LOGLEVEL, "warning")).thenReturn("error")
+        LogUtil.refreshLogLevel()
+        try {
+            mockStatic(Log::class.java).use { log ->
+                MmkvManager.encodeServerTestDelayMillis("p2", 120)
+                MmkvManager.clearAllTestDelayResults(listOf("p1"))
+                log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the test result of profile p2")) }
+                log.verify { Log.println(eq(Log.ERROR), any(), ArgumentMatchers.contains("refused the cleared test result of profile p1")) }
+            }
+        } finally {
+            whenever(settings.decodeString(AppConfig.PREF_LOGLEVEL, "warning")).thenReturn("warning")
+            logLevel.setInt(null, levelBefore)
         }
+        assertFalse(affiliationValues.containsKey("p2"))
         assertEquals(100L, JsonUtil.fromJson(affiliationValues.getValue("p1"), ServerAffiliationInfo::class.java)?.testDelayMillis)
     }
 

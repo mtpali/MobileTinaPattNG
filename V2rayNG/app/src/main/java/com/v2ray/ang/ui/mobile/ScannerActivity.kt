@@ -40,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import com.google.zxing.common.HybridBinarizer
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.PermissionType
+import com.v2ray.ang.ui.ScanResultDispatcher
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.util.LogUtil
@@ -78,11 +80,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Size as TargetSize
 
-private val qrReader = MultiFormatReader()
-
 class ScannerActivity : HelperBaseComponentActivity() {
 
     private val viewModel: ScannerViewModel by viewModels()
+    private val resultDelivered = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,6 +125,8 @@ class ScannerActivity : HelperBaseComponentActivity() {
     }
 
     private fun finished(text: String) {
+        if (text.isBlank() || !resultDelivered.compareAndSet(false, true)) return
+        viewModel.stopScan()
         val intent = Intent()
         intent.putExtra("SCAN_RESULT", text)
         setResult(RESULT_OK, intent)
@@ -131,9 +134,12 @@ class ScannerActivity : HelperBaseComponentActivity() {
     }
 
     private fun showFileChooser() {
+        viewModel.stopScan()
         launchFileChooser("image/*") { uri ->
             if (uri != null) {
                 viewModel.decodeQrCodeFromUri(uri, contentResolver)
+            } else if (!resultDelivered.get()) {
+                startScan()
             }
         }
     }
@@ -341,11 +347,26 @@ fun CameraXPreview(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val foundResult = remember { AtomicBoolean(false) }
+    val resultCallback by rememberUpdatedState(onScanResult)
+    val cameraReadyCallback by rememberUpdatedState(onCameraReady)
     var surfaceRequest by remember { mutableStateOf<SurfaceRequest?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val analysisExecutor = Executors.newSingleThreadExecutor()
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        val disposed = AtomicBoolean(false)
+        val resultDispatcher = ScanResultDispatcher(
+            dispatch = { task -> mainExecutor.execute { task() } },
+            active = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },
+            onResult = { resultCallback(it) },
+        )
+        val qrReader = MultiFormatReader().apply {
+            setHints(mapOf(
+                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                DecodeHintType.TRY_HARDER to true,
+                DecodeHintType.CHARACTER_SET to "UTF-8"
+            ))
+        }
         var cameraProvider: ProcessCameraProvider? = null
         var camera: Camera? = null
 
@@ -364,7 +385,10 @@ fun CameraXPreview(
             .build()
             .apply {
                 setAnalyzer(analysisExecutor) { imageProxy ->
-                    processImageProxy(imageProxy, foundResult, onScanResult)
+                    resultDispatcher.analyze(
+                        decode = { processImageProxy(imageProxy, qrReader) },
+                        close = { imageProxy.close() },
+                    )
                 }
             }
 
@@ -374,9 +398,9 @@ fun CameraXPreview(
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         cameraProviderFuture.addListener(
             {
+                if (disposed.get()) return@addListener
                 try {
                     cameraProvider = cameraProviderFuture.get()
-                    cameraProvider?.unbindAll()
                     camera = cameraProvider?.bindToLifecycle(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_BACK_CAMERA,
@@ -384,18 +408,21 @@ fun CameraXPreview(
                         imageAnalysis
                     )
                     camera?.let {
-                        onCameraReady(it.cameraControl, it.cameraInfo)
+                        cameraReadyCallback(it.cameraControl, it.cameraInfo)
                     }
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "CameraX bind failed", e)
                 }
             },
-            ContextCompat.getMainExecutor(context)
+            mainExecutor
         )
 
         onDispose {
-            cameraProvider?.unbindAll()
-            analysisExecutor.shutdownNow()
+            disposed.set(true)
+            resultDispatcher.dispose()
+            imageAnalysis.clearAnalyzer()
+            cameraProvider?.unbind(preview, imageAnalysis)
+            analysisExecutor.shutdown()
         }
     }
 
@@ -410,40 +437,21 @@ fun CameraXPreview(
     }
 }
 
-private fun processImageProxy(
-    imageProxy: ImageProxy,
-    foundResult: AtomicBoolean,
-    onResult: (String) -> Unit
-) {
-    if (foundResult.get()) {
-        imageProxy.close()
-        return
-    }
-    try {
-        val width = imageProxy.width
-        val height = imageProxy.height
+private fun processImageProxy(imageProxy: ImageProxy, qrReader: MultiFormatReader): String? {
+    return try {
         val yPlane = imageProxy.planes[0]
         val source = createYPlaneLuminanceSource(
             buffer = yPlane.buffer,
-            width = width,
-            height = height,
+            width = imageProxy.width,
+            height = imageProxy.height,
             rowStride = yPlane.rowStride,
+            pixelStride = yPlane.pixelStride,
         )
-        val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
-        val hints = mapOf(
-            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-            DecodeHintType.TRY_HARDER to true,
-            DecodeHintType.CHARACTER_SET to "UTF-8"
-        )
-        val result = qrReader.decode(binaryBitmap, hints)
-        val text = result.text
-        if (!text.isNullOrEmpty() && foundResult.compareAndSet(false, true)) {
-            onResult(text)
-        }
+        qrReader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
     } catch (_: Exception) {
-        // do nothing
+        null
     } finally {
-        imageProxy.close()
+        qrReader.reset()
     }
 }
 
@@ -452,20 +460,23 @@ internal fun createYPlaneLuminanceSource(
     width: Int,
     height: Int,
     rowStride: Int,
+    pixelStride: Int = 1,
 ): PlanarYUVLuminanceSource {
-    val bufferCopy = buffer.duplicate()
-    val bytes = ByteArray(bufferCopy.remaining())
-    bufferCopy.get(bytes)
-    // Camera HALs may pad each Y row. ZXing advances rows by dataWidth, so the
-    // reported row stride must be used instead of the visible image width.
-    return PlanarYUVLuminanceSource(
-        bytes,
-        rowStride,
-        height,
-        0,
-        0,
-        width,
-        height,
-        false,
-    )
+    require(width in 1..4096 && height in 1..4096 && pixelStride > 0 && rowStride > 0)
+    val source = buffer.duplicate()
+    val rowBytes = (width - 1L) * pixelStride + 1L
+    val required = (height - 1L) * rowStride + rowBytes
+    require(rowBytes <= rowStride && required <= source.remaining())
+    val start = source.position()
+    val pixels = ByteArray(width * height)
+    for (y in 0 until height) {
+        val row = start + y * rowStride
+        if (pixelStride == 1) {
+            source.position(row)
+            source.get(pixels, y * width, width)
+        } else {
+            for (x in 0 until width) pixels[y * width + x] = source.get(row + x * pixelStride)
+        }
+    }
+    return PlanarYUVLuminanceSource(pixels, width, height, 0, 0, width, height, false)
 }
