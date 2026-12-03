@@ -16,6 +16,7 @@ import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.core.SmartConnectRunner
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
+import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.helper.MessageHelper
@@ -144,6 +145,9 @@ internal class SmartConnectServiceDelegate(private val service: Service) {
             if (group.isEmpty()) MmkvManager.decodeAllServerList() else MmkvManager.decodeServerList(group)
         }
 
+        override suspend fun hasAetherProfile(servers: List<String>) = withContext(Dispatchers.IO) {
+            servers.any { MmkvManager.decodeServerConfig(it)?.configType == EConfigType.AETHER }
+        }
         override fun startProbe(batchId: Long, servers: List<String>) {
             val requestId = UUID.randomUUID().toString()
             probeId = requestId

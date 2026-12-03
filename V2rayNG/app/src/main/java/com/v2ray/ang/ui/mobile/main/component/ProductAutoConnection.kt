@@ -30,6 +30,7 @@ import com.v2ray.ang.R
 internal fun ProductAutoConnection(
     isRunning: Boolean,
     isConnecting: Boolean,
+    connectingMessage: String?,
     hasFailed: Boolean,
     subscriptionEnded: Boolean,
     selectedServerName: String,
@@ -60,7 +61,11 @@ internal fun ProductAutoConnection(
                 .clickable(role = Role.Button, onClick = onToggle),
         )
         Text(
-            stringResource(status),
+            if (status == R.string.product_connecting && connectingMessage != null) {
+                connectingMessage
+            } else {
+                stringResource(status)
+            },
             modifier = Modifier.padding(top = 18.dp),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,

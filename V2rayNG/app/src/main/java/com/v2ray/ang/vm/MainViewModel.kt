@@ -46,6 +46,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
@@ -1277,12 +1278,24 @@ class MainViewModel(
         }
     }
 
+    private var connectionFailureResetJob: Job? = null
+
     internal fun updateSmartConnect(pending: Boolean, failed: Boolean? = null) {
+        if (pending || failed != null) {
+            connectionFailureResetJob?.cancel()
+            connectionFailureResetJob = null
+        }
         _uiState.update { state ->
             state.copy(
                 smartConnecting = pending,
                 connectionFailed = failed ?: if (pending) false else state.connectionFailed,
             )
+        }
+        if (failed == true) {
+            connectionFailureResetJob = viewModelScope.launch {
+                delay(3_000L)
+                _uiState.update { it.copy(connectionFailed = false) }
+            }
         }
     }
 

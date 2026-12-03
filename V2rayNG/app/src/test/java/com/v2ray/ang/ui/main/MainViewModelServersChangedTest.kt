@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
@@ -35,6 +38,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
@@ -191,6 +195,23 @@ class MainViewModelServersChangedTest {
     @AfterEach
     fun resetMainDispatcher() {
         Dispatchers.resetMain()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aFailedConnectionClearsAfterThreeSecondsFromTheLatestFailure() = runTest {
+        val viewModel = MainViewModel(mock<Application>(), SavedStateHandle(), FakeSource())
+        viewModel.updateSmartConnect(false, failed = true)
+        advanceTimeBy(2_999)
+        assertTrue(viewModel.uiState.value.connectionFailed)
+
+        viewModel.updateSmartConnect(false, failed = true)
+        advanceTimeBy(2_999)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.connectionFailed)
+        advanceTimeBy(1)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.connectionFailed)
     }
 
     @Test

@@ -3,5 +3,5 @@
     android:initialLayout="@layout/widget_switch"
     android:minWidth="50dp"
     android:minHeight="68dp"
-    android:previewImage="@mipmap/ic_launcher"
+    android:previewImage="@mipmap/icon"
     android:widgetCategory="home_screen" />

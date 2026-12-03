@@ -404,6 +404,29 @@ private fun ServerItemColumn(
     }
 }
 
+/** An imported expiry clears all saved profiles, leaving only this status in the list. */
+@Composable
+internal fun ExpiredProfileRow() {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 5.dp)
+            .heightIn(min = 68.dp)
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.outlineVariant, shape)
+            .padding(horizontal = 28.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = stringResource(R.string.product_expired_profile),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurface,
+        )
+    }
+}
+
 @Composable
 private fun ServerListItem(
     row: ServerRowUiModel,

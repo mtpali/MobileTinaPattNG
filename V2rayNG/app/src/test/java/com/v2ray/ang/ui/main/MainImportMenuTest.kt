@@ -19,6 +19,7 @@ class MainImportMenuTest {
     fun regularShareMenuContainsOnlyShareActions() {
         val expected = listOf(
             ServerMenuAction.ShareQRCode,
+            ServerMenuAction.ShareClipboard,
             ServerMenuAction.ShareFullContent,
         )
         assertEquals(expected, serverMenuActions(isComplexProfile = false, includeManagementActions = false))

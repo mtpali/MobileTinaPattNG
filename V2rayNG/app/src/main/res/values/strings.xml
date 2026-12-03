@@ -510,9 +510,9 @@
     <string name="title_webdav_pass">Password</string>
     <string name="title_webdav_remote_path">Remote directory (optional)</string>
 
-    <string name="share_method_qrcode">QR code</string>
-    <string name="share_method_clipboard">Copy profile link</string>
-    <string name="share_method_full_content">Copy full configuration</string>
+    <string name="share_method_qrcode">نمایش بارکد</string>
+    <string name="share_method_clipboard">کپی کانفیگ</string>
+    <string name="share_method_full_content">کپی کانفیگ کامل</string>
     <string name="action_edit">Edit</string>
     <string name="action_delete">حذف</string>
     <string name="action_close">Close</string>
@@ -705,7 +705,7 @@
     <string name="aether_core_stopped">The Aether core stopped running</string>
     <string name="aether_core_stopped_no_ech_key">The Aether core stopped: ECH is on, but no usable ECH key was found. Without one, the server name would have gone out in the clear.</string>
     <string name="aether_core_stopped_chain_ended">Tor or Psiphon inside the Aether tunnel ended, so the connection was stopped: %1$s</string>
-    <string name="aether_core_connecting">The Aether core is still connecting</string>
+    <string name="aether_core_connecting">لطفا صبر کنید</string>
     <string name="menu_item_import_config_manually_aether">Add Aether config manually</string>
     <string name="aether_action_renew_key">Get new WARP keys…</string>
     <string name="aether_action_renewing_key">Getting new WARP keys…</string>
@@ -845,6 +845,7 @@
     <string name="product_connecting" translatable="false">در حال اتصال</string>
     <string name="product_connection_failed" translatable="false">اتصال ناموفق بود</string>
     <string name="product_subscription_ended" translatable="false">اشتراک شما به پایان رسید</string>
+    <string name="product_expired_profile" translatable="false">منقضی شد</string>
     <string name="product_tap_for_ping" translatable="false">برای بررسی پینگ لمس کنید</string>
     <string name="product_ping_unavailable" translatable="false">—</string>
     <string name="product_ping_failed" translatable="false">بررسی پینگ ناموفق بود</string>
@@ -867,7 +868,7 @@
     <string name="product_import_local" translatable="false">ورود از فایل</string>
     <string name="product_subscription_title" translatable="false">instagram : mobile.tina</string>
     <string name="product_ping_inactive" translatable="false">غیرفعال</string>
-    <string name="product_ping_testing" translatable="false">در حال بررسی سرورها…</string>
+    <string name="product_ping_testing" translatable="false">در حال بررسی</string>
     <string name="product_ping_format" translatable="false">پینگ : %1$s</string>
     <string name="product_enable_internet" translatable="false">لطفا اینترنت را روشن کنید</string>
     <string name="product_reset_failed" translatable="false">پاک‌سازی اشتراک‌ها و کانفیگ‌ها انجام نشد.</string>
