@@ -828,7 +828,7 @@
     <string name="sub_info_open_support">Open support link</string>
     <string name="sub_info_open_page">Open subscription page</string>
     <string name="sub_info_traffic" translatable="false">%1$s / %2$s</string>
-    <string name="sub_info_unlimited">Unlimited</string>
+    <string name="sub_info_unlimited">نامحدود</string>
 
     <string name="action_exit">Exit</string>
     <string name="action_back">Back</string>
@@ -845,7 +845,7 @@
     <string name="product_connecting" translatable="false">در حال اتصال</string>
     <string name="product_connection_failed" translatable="false">اتصال ناموفق بود</string>
     <string name="product_subscription_ended" translatable="false">اشتراک شما به پایان رسید</string>
-    <string name="product_expired_profile" translatable="false">منقضی شد</string>
+    <string name="product_subscription_expired" translatable="false">اشتراک شما منقضی شد</string>
     <string name="product_tap_for_ping" translatable="false">برای بررسی پینگ لمس کنید</string>
     <string name="product_ping_unavailable" translatable="false">—</string>
     <string name="product_ping_failed" translatable="false">بررسی پینگ ناموفق بود</string>
@@ -866,12 +866,12 @@
     <string name="product_notice_close" translatable="false">بستن</string>
     <string name="product_import_clipboard" translatable="false">ورود از کلیپ‌بورد</string>
     <string name="product_import_local" translatable="false">ورود از فایل</string>
-    <string name="product_subscription_title" translatable="false">instagram : mobile.tina</string>
+    <string name="product_subscription_title" translatable="false">Developed By ALI MTP</string>
     <string name="product_ping_inactive" translatable="false">غیرفعال</string>
     <string name="product_ping_testing" translatable="false">در حال بررسی</string>
     <string name="product_ping_format" translatable="false">پینگ : %1$s</string>
     <string name="product_enable_internet" translatable="false">لطفا اینترنت را روشن کنید</string>
     <string name="product_reset_failed" translatable="false">پاک‌سازی اشتراک‌ها و کانفیگ‌ها انجام نشد.</string>
-    <string name="product_imported_profiles" translatable="false">کانفیگ‌های واردشده</string>
+    <string name="product_imported_profiles" translatable="false">Developed By ALI MTP</string>
     <string name="title_del_invalid_config_count">تعداد %1$d کانفیگ غیرفعال حذف شد</string>
 </resources>

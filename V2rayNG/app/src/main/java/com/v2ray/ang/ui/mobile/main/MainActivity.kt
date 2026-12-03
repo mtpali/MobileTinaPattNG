@@ -71,7 +71,6 @@ import com.v2ray.ang.ui.mobile.main.component.MainScreen
 import com.v2ray.ang.ui.mobile.SubSettingActivity
 import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.ui.tv.main.TvMainActivity
-import com.v2ray.ang.ui.q
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.readBytesLimited
@@ -93,7 +92,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     private var resetFailed by mutableStateOf(false)
     private var offlineNoticeVisible by mutableStateOf(false)
     private var subscriptionRefreshCheck: Job? = null
-    private var noticeLinks by mutableStateOf<List<Pair<String, String>>?>(null)
+    private var firstUseNoticeVisible by mutableStateOf(false)
     private var firstUseSystemDialog = false
 
     private val firstUseCamera =
@@ -181,7 +180,7 @@ open class MainActivity : HelperBaseComponentActivity() {
                 if (seen) {
                     continueFirstUse()
                 } else {
-                    noticeLinks = withContext(Dispatchers.IO) { listOf(q.a(9) to q.a(0), q.a(10) to q.a(1)) }
+                    firstUseNoticeVisible = true
                 }
             }
         }
@@ -193,8 +192,8 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun dismissFirstUseNotice() {
-        if (noticeLinks == null) return
-        noticeLinks = null
+        if (!firstUseNoticeVisible) return
+        firstUseNoticeVisible = false
         lifecycleScope.launch {
             withContext(Dispatchers.IO) { MmkvManager.encodeSettings(FIRST_USE_NOTICE_SEEN, true) }
             continueFirstUse()
@@ -290,12 +289,10 @@ open class MainActivity : HelperBaseComponentActivity() {
         if (forwardingToTv) return
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
-        noticeLinks?.let { links ->
+        if (firstUseNoticeVisible) {
             FirstUseNotice(
-                links = links,
-                onOpen = { url -> Utils.openUri(this, url) },
                 onDismiss = ::dismissFirstUseNotice,
-            onContactDeveloper = ::openDeveloperTelegram,
+                onContactDeveloper = ::openDeveloperTelegram,
             )
         }
         if (offlineNoticeVisible) {
@@ -403,9 +400,8 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun openDeveloperTelegram() {
-        val channelUrl = q.a(3)
-        val channel = Uri.parse(channelUrl).lastPathSegment.orEmpty()
-        if (channel.isEmpty()) return
+        val channel = "mobile_tina"
+        val channelUrl = "https://t.me/$channel"
         val telegram = Uri.Builder().scheme("tg").authority("resolve").appendQueryParameter("domain", channel).build()
         try {
             startActivity(Intent(Intent.ACTION_VIEW, telegram))
@@ -583,7 +579,11 @@ open class MainActivity : HelperBaseComponentActivity() {
         val selected = mainViewModel.uiState.value.selectedGuid
         if (guid != selected) {
             mainViewModel.updateSelectedGuid(guid)
-            LauncherManager.restartService(this)
+            if (mainViewModel.isExpiryProfile(guid)) {
+                if (mainViewModel.uiState.value.isRunning) LauncherManager.stopService(this)
+            } else {
+                LauncherManager.restartService(this)
+            }
         }
     }
 

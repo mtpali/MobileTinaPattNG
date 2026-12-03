@@ -16,6 +16,7 @@ import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.core.SmartConnectRunner
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.MmkvManager
@@ -142,7 +143,8 @@ internal class SmartConnectServiceDelegate(private val service: Service) {
         override suspend fun servers(): List<String> = withContext(Dispatchers.IO) {
             val group = selectedGroup()
             groupId = group
-            if (group.isEmpty()) MmkvManager.decodeAllServerList() else MmkvManager.decodeServerList(group)
+            val servers = if (group.isEmpty()) MmkvManager.decodeAllServerList() else MmkvManager.decodeServerList(group)
+            servers.filterNot { MmkvManager.decodeServerConfig(it)?.isSubscriptionRetirementMarker() == true }
         }
 
         override suspend fun hasAetherProfile(servers: List<String>) = withContext(Dispatchers.IO) {

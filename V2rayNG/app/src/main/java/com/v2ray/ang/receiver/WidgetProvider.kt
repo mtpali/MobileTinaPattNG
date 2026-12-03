@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.util.TypedValue
 import android.widget.RemoteViews
+import androidx.core.graphics.drawable.toBitmap
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
@@ -55,14 +56,12 @@ class WidgetProvider : AppWidgetProvider() {
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        remoteViews.setImageViewResource(R.id.image_switch, context.applicationInfo.icon)
+        val appIcon = context.packageManager.getApplicationIcon(context.applicationInfo)
+        remoteViews.setImageViewBitmap(R.id.image_switch, appIcon.toBitmap())
         remoteViews.setTextViewTextSize(R.id.widget_label, TypedValue.COMPLEX_UNIT_DIP, 11f)
         remoteViews.setOnClickPendingIntent(R.id.layout_switch, pendingIntent)
-        if (isRunning || SmartConnectServiceDelegate.isPendingInDaemon()) {
-            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", R.drawable.ic_rounded_corner_active)
-        } else {
-            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", 0)
-        }
+        val action = if (isRunning || SmartConnectServiceDelegate.isPendingInDaemon()) R.string.acc_stop else R.string.acc_start
+        remoteViews.setContentDescription(R.id.layout_switch, context.getString(action))
 
         for (appWidgetId in appWidgetIds) {
             appWidgetManager.updateAppWidget(appWidgetId, remoteViews)

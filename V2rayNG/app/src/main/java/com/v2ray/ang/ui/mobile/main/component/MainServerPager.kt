@@ -54,7 +54,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.core.AetherCore
 import com.v2ray.ang.dto.LocateTarget
+import com.v2ray.ang.dto.entities.EXPIRED_PROFILE_NAME
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.dto.entities.ServersCache
 import com.v2ray.ang.enums.AetherProtocol
 import com.v2ray.ang.enums.EConfigType
@@ -404,29 +406,6 @@ private fun ServerItemColumn(
     }
 }
 
-/** An imported expiry clears all saved profiles, leaving only this status in the list. */
-@Composable
-internal fun ExpiredProfileRow() {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 5.dp)
-            .heightIn(min = 68.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .border(1.dp, colors.outlineVariant, shape)
-            .padding(horizontal = 28.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(
-            text = stringResource(R.string.product_expired_profile),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurface,
-        )
-    }
-}
-
 @Composable
 private fun ServerListItem(
     row: ServerRowUiModel,
@@ -455,7 +434,7 @@ private fun ServerListItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            row.remarks,
+            if (row.profile.isSubscriptionRetirementMarker()) EXPIRED_PROFILE_NAME else row.remarks,
             Modifier.weight(1f),
             color = colors.onSurface,
             style = MaterialTheme.typography.bodyMedium,

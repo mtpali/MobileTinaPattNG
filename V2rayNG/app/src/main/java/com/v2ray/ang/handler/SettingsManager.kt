@@ -29,7 +29,6 @@ import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.random.Random
 
@@ -400,36 +399,33 @@ object SettingsManager {
      * @param assets The AssetManager.
      */
     fun initAssets(context: Context, assets: AssetManager) {
-        val extFolder = Utils.userAssetPath(context)
-
+        ensureBundledPsiphonList(context, assets)
         try {
             MobileTinaGeoAssetManager.ensureReady(context, assets)
-            // The bundled Psiphon list is the newest the build could fetch. It goes over the copy only when it
-            // was published after the copy was made, never over a file the user picked, and the copy takes the
-            // list's publication time so that the next build is compared with the list, not with the copy.
+        } catch (e: Exception) {
+            LogUtil.e(ANG_PACKAGE, "Geo asset copy failed", e)
+        }
+    }
+
+    internal fun ensureBundledPsiphonList(context: Context, assets: AssetManager = context.assets) {
+        try {
             val publishedAt = PsiphonServerList.publishedAt(
                 runCatching { assets.open(AppConfig.PSIPHON_SERVERS_STAMP).use { it.bufferedReader().readText() } }.getOrNull()
             )
-            // "file" is the address the Asset files screen saves for a file the user picked.
-            val keptByUser = MmkvManager.decodeAssetUrls().any { it.assetUrl.remarks == AppConfig.PSIPHON_SERVERS_DAT && it.assetUrl.url == "file" }
-            assets.list("")
-                ?.filter { it == AppConfig.PSIPHON_SERVERS_DAT }
-                ?.filter { name ->
-                    val copy = File(extFolder, name)
-                    PsiphonServerList.bundledListGoesOver(copy, publishedAt, keptByUser)
-                }
-                ?.forEach {
-                    val target = File(extFolder, it)
-                    assets.open(it).use { input ->
-                        FileOutputStream(target).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    if (it == AppConfig.PSIPHON_SERVERS_DAT && publishedAt > 0) target.setLastModified(publishedAt)
-                    LogUtil.i(AppConfig.TAG, "Copied from apk assets folder to ${target.absolutePath}")
-                }
+            val keptByUser = MmkvManager.decodeAssetUrls().any {
+                it.assetUrl.remarks == AppConfig.PSIPHON_SERVERS_DAT && it.assetUrl.url == "file"
+            }
+            val directory = Utils.userAssetPath(context)
+            if (directory.isBlank()) return
+            val target = File(directory, AppConfig.PSIPHON_SERVERS_DAT)
+            val installed = PsiphonServerList.installBundledList(target, publishedAt, keptByUser) {
+                assets.open(AppConfig.PSIPHON_SERVERS_DAT)
+            }
+            if (installed) {
+                LogUtil.i(AppConfig.TAG, "Updated the bundled Psiphon server list")
+            }
         } catch (e: Exception) {
-            LogUtil.e(ANG_PACKAGE, "asset copy failed", e)
+            LogUtil.w(AppConfig.TAG, "Could not install the bundled Psiphon server list", e)
         }
     }
 

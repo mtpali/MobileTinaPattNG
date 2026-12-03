@@ -160,6 +160,7 @@ class SubscriptionIndexTest {
             assertTrue(local.url.isEmpty())
             assertEquals(listOf("marker"), MmkvManager.decodeServerList(localId))
             assertEquals(localId, MmkvManager.decodeServerConfig("marker")?.subscriptionId)
+            assertEquals("منقضی شد", MmkvManager.decodeServerConfig("marker")?.remarks)
             assertFalse(MmkvManager.hasRetirementMarker(localId))
             assertEquals("marker", MmkvManager.getSelectServer())
             verify(profiles).removeValuesForKeys(arrayOf("normal"))
@@ -193,6 +194,10 @@ class SubscriptionIndexTest {
             invoke(MmkvManager) as MMKV
         }
         whenever(boundSettings.decodeInt("IMPORTED_PROFILE_EXPIRY", 0)).thenAnswer { state }
+        doAnswer {
+            state = 0
+            null
+        }.whenever(boundSettings).removeValueForKey("IMPORTED_PROFILE_EXPIRY")
         whenever(boundSettings.encode(eq("IMPORTED_PROFILE_EXPIRY"), any<Int>())).thenAnswer {
             state = it.getArgument(1)
             true
@@ -211,6 +216,10 @@ class SubscriptionIndexTest {
             null
         }.whenever(main).removeValuesForKeys(any())
 
+        whenever(profiles.encode(any<String>(), any<String>())).thenAnswer {
+            profileValues[it.getArgument<String>(0)] = it.getArgument(1)
+            true
+        }
         try {
             mockStatic(SystemClock::class.java).use { clock ->
                 clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenReturn(100L)
@@ -228,15 +237,25 @@ class SubscriptionIndexTest {
                 assertTrue(MmkvManager.clearProfilesAndSubscriptions(1_000L, expiredByImport = true))
                 assertTrue(MmkvManager.wasClearedForImportedExpiry())
                 assertFalse(MmkvManager.hasPendingImportedExpiry())
-                assertTrue(profileValues.isEmpty())
+                val markerId = MmkvManager.decodeServerList(defaultId).single()
+                assertEquals(setOf(markerId), profileValues.keys)
+                assertEquals(markerId, MmkvManager.getSelectServer())
+                assertEquals("منقضی شد", MmkvManager.decodeServerConfig(markerId)?.remarks)
+                assertFalse(MmkvManager.hasRetirementMarker(defaultId))
                 assertTrue(subValues.isEmpty())
-                assertEquals(mapOf("unrelated-setting" to "keep"), mainValues)
+                assertEquals("keep", mainValues["unrelated-setting"])
 
                 // An interrupted, already authorized cleanup can finish even after removing its marker.
                 state = 2
                 assertTrue(MmkvManager.shouldFinishImportedExpiry())
                 assertTrue(MmkvManager.clearProfilesAndSubscriptions(1_000L, expiredByImport = true))
                 assertTrue(MmkvManager.wasClearedForImportedExpiry())
+
+                whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+                assertTrue(MmkvManager.tryRemoveServer(markerId))
+                assertTrue(MmkvManager.decodeServerList(defaultId).isEmpty())
+                assertEquals(null, MmkvManager.getSelectServer())
+                assertFalse(MmkvManager.restoreImportedExpiryProfile())
             }
             verify(raws, org.mockito.kotlin.times(2)).clearAll()
             verify(affiliations, org.mockito.kotlin.times(2)).clearAll()
