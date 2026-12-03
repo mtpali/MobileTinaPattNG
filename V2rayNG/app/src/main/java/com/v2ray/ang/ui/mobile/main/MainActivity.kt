@@ -170,6 +170,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             return
         }
         mainViewModel.onAction(MainAction.Initialize)
+        handleImportIntent(intent)
 
         firstUseSystemDialog = savedInstanceState?.getBoolean(FIRST_USE_SYSTEM_DIALOG) == true
         if (!firstUseSystemDialog) {
@@ -271,9 +272,15 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) {
-            mainViewModel.onAction(MainAction.RefreshGroups)
-        }
+        handleImportIntent(intent)
+    }
+
+    private fun handleImportIntent(intent: Intent) {
+        if (!intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) return
+        val groupId = intent.getStringExtra(AppConfig.EXTRA_IMPORTED_GROUP)
+        intent.removeExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT)
+        intent.removeExtra(AppConfig.EXTRA_IMPORTED_GROUP)
+        mainViewModel.refreshAfterImport(groupId)
     }
 
     @Composable

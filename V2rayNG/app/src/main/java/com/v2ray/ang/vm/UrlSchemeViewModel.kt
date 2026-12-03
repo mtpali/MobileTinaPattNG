@@ -7,16 +7,15 @@ import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AngConfigManager
-import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.handler.MmkvManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URLDecoder
 
 class UrlSchemeViewModel(application: Application) : BaseViewModel(application) {
 
     sealed interface UrlSchemeViewModelEvent : ViewModelEvent {
-        data class ImportFinished(val imported: Boolean) : UrlSchemeViewModelEvent
+        data class ImportFinished(val imported: Boolean, val groupId: String? = null) : UrlSchemeViewModelEvent
     }
 
     fun importFromIntent(source: Intent) {
@@ -39,22 +38,22 @@ class UrlSchemeViewModel(application: Application) : BaseViewModel(application) 
                 return@launch
             }
 
-            val imported = withContext(Dispatchers.IO) {
-                val decoded = try {
-                    URLDecoder.decode(text, "UTF-8")
-                } catch (e: IllegalArgumentException) {
-                    LogUtil.e(AppConfig.TAG, "Malformed encoding in external import", e)
-                    return@withContext false
-                }
+            val result = withContext(Dispatchers.IO) {
                 val fragment = uri?.fragment.takeIf { source.action == Intent.ACTION_VIEW }
-                val config = if (!fragment.isNullOrEmpty() && Uri.parse(decoded).fragment.isNullOrEmpty()) {
-                    "$decoded#$fragment"
-                } else decoded
-                val (profiles, subscriptions) = AngConfigManager.importBatchConfig(config, "", false)
-                profiles > 0 || subscriptions > 0
+                val config = if (!fragment.isNullOrEmpty() && Uri.parse(text).fragment.isNullOrEmpty()) {
+                    "$text#$fragment"
+                } else text
+                val existingGroups = MmkvManager.decodeSubscriptions().mapTo(hashSetOf()) { it.guid }
+                val (profiles, subscriptions) = AngConfigManager.importBatchConfig(config, AppConfig.DEFAULT_SUBSCRIPTION_ID, true)
+                val groupId = when {
+                    profiles > 0 -> AppConfig.DEFAULT_SUBSCRIPTION_ID
+                    subscriptions > 0 -> MmkvManager.decodeSubscriptions().firstOrNull { it.guid !in existingGroups }?.guid
+                    else -> null
+                }
+                UrlSchemeViewModelEvent.ImportFinished(profiles > 0 || subscriptions > 0, groupId)
             }
-            toast(if (imported) R.string.import_subscription_success else R.string.import_subscription_failure)
-            _viewModelEvent.send(UrlSchemeViewModelEvent.ImportFinished(imported))
+            toast(if (result.imported) R.string.import_subscription_success else R.string.import_subscription_failure)
+            _viewModelEvent.send(result)
         }
     }
 }

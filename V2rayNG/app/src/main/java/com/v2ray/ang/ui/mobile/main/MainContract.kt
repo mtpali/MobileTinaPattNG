@@ -36,6 +36,7 @@ data class MainUiState(
     val locateTarget: LocateTarget? = null,
     val confirmRemove: Boolean = false,
     val doubleColumnDisplay: Boolean = false,
+    val showImportedProfiles: Boolean = false,
     val shareQRCodeBitmap: Bitmap? = null,
     /**
      * PattNG: a move of a profile the storage refused, still to be told, by a number of its own, so that a refusal set

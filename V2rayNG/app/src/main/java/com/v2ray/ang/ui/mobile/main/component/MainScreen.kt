@@ -43,7 +43,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
@@ -121,6 +120,12 @@ fun MainScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var manualMode by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(uiState.showImportedProfiles) {
+        if (uiState.showImportedProfiles) {
+            manualMode = true
+            mainViewModel.importedProfilesShown()
+        }
+    }
     val searchQuery = uiState.searchQuery
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
@@ -322,7 +327,7 @@ fun MainScreen(
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 if (groups.size > 1 || groups.singleOrNull()?.id?.let {
-                                    it.isNotEmpty() && it != AppConfig.DEFAULT_SUBSCRIPTION_ID
+                                    it.isNotEmpty()
                                 } == true) {
                                     GroupTabBar(
                                         groups = groups,
