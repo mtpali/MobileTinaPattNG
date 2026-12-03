@@ -69,19 +69,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          fingerprint="$({
+          inputs="$({
             git ls-tree HEAD AndroidLibXrayLite aether hev-socks5-tunnel
             sha256sum compile-*.sh scripts/build-amnezia-libv2ray.sh scripts/verify-*.py
             git ls-tree -r HEAD core
             rustc --version --verbose
             go version
             printf '%s\n' "$NDK_HOME" "$PATTNG_BUILD_ABIS" "${ImageVersion:-unknown}"
-          } | sha256sum | cut -d ' ' -f 1)"
+          })"
+          fingerprint="$(printf '%s\n' "$inputs" | sha256sum | cut -d ' ' -f 1)"
+          # Reuse Aether, HEV, Xray and lyrebird from a matching cache made before the Psiphon toolchain pin.
+          compatible="$(printf '%s\n' "$inputs" | sed -E 's/^[[:xdigit:]]{64}  compile-psiphon.sh$/372a3a4522f8ebaf926680342ce6f8c1a7cc7f5ab36d8d16ae4acfc3fb8220c7  compile-psiphon.sh/' | sha256sum | cut -d ' ' -f 1)"
           echo "hash=$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "compatible-hash=$compatible" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v5
         id: native-cache
         with:
           key: pattng-migration-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-inputs.outputs.hash }}
+          restore-keys: |
+            pattng-migration-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-inputs.outputs.compatible-hash }}
           path: |
             V2rayNG/app/libs/libv2ray.aar
             build/native-tests/
@@ -91,7 +97,7 @@ jobs:
             libs-pt/
 
       - name: Build and verify the patched Xray AAR
-        if: steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-matched-key == ''
         run: |
           set -euo pipefail
           mobile_version="$(awk '$1 == "golang.org/x/mobile" {print $2; exit}' AndroidLibXrayLite/go.mod)"
@@ -101,14 +107,16 @@ jobs:
           gomobile init
           bash scripts/build-amnezia-libv2ray.sh V2rayNG/app/libs/libv2ray.aar
           python3 scripts/verify-vless-compat.py verify V2rayNG/app/libs/libv2ray.aar
-      - name: Build HEV, Aether, Psiphon and lyrebird
-        if: steps.native-cache.outputs.cache-hit != 'true'
+      - name: Build HEV, Aether and lyrebird
+        if: steps.native-cache.outputs.cache-matched-key == ''
         run: |
           set -euo pipefail
           bash compile-hevtun.sh
           bash compile-aether.sh
-          bash compile-psiphon.sh
           bash compile-pt.sh
+      - name: Build the Psiphon client with the P78 toolchain
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        run: bash compile-psiphon.sh
       - uses: actions/cache/save@v5
         if: steps.native-cache.outputs.cache-hit != 'true'
         with:
