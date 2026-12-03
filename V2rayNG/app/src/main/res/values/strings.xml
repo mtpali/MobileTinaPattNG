@@ -212,7 +212,6 @@
     <string name="title_core_settings">Core Settings</string>
     <string name="title_vpn_settings">VPN Settings</string>
     <string name="title_pref_per_app_proxy">Per-app proxy</string>
-    <string name="summary_pref_per_app_proxy">General: checked apps use the proxy, and unchecked apps connect directly;\nBypass mode: checked apps connect directly, and unchecked apps use the proxy.\nThe option to automatically select apps that should use the proxy is in the menu.</string>
     <string name="title_pref_is_booted">Connect after device boot</string>
     <string name="summary_pref_is_booted">Automatically connect to the selected server after the device starts. Android may restrict background starts.</string>
     <string name="title_system_vpn_settings">System VPN settings</string>
@@ -515,7 +514,7 @@
     <string name="share_method_full_content">کپی کانفیگ کامل</string>
     <string name="action_edit">Edit</string>
     <string name="action_delete">حذف</string>
-    <string name="action_close">Close</string>
+    <string name="action_close">بستن</string>
 
     <string name="share_subscription_qrcode">QR code</string>
     <string name="share_subscription_clipboard">Export to clipboard</string>
@@ -598,7 +597,6 @@
     <string name="acc_delete">Delete</string>
     <string name="acc_save">Save</string>
     <string name="acc_update_subscriptions">Update subscriptions</string>
-    <string name="acc_per_app_proxy_information">Per-app proxy information</string>
     <string name="permission_camera">Camera</string>
     <string name="permission_notification">Notification</string>
     <string name="permission_local_network">Local network</string>
