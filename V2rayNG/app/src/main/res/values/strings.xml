@@ -871,4 +871,5 @@
     <string name="product_ping_format" translatable="false">پینگ : %1$s</string>
     <string name="product_enable_internet" translatable="false">لطفا اینترنت را روشن کنید</string>
     <string name="product_reset_failed" translatable="false">پاک‌سازی اشتراک‌ها و کانفیگ‌ها انجام نشد.</string>
+    <string name="product_imported_profiles" translatable="false">کانفیگ‌های واردشده</string>
 </resources>

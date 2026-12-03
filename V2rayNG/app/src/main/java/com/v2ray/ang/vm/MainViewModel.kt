@@ -588,13 +588,10 @@ class MainViewModel(
         }
     }
 
-    private fun resolveSelectedGroup(groups: List<GroupMapItem>): String {
+    private fun resolveSelectedGroup(groups: List<GroupMapItem>, preferredGroupId: String?): String {
         val current = uiState.value.selectedGroupId
-        val resolved = when {
-            groups.isEmpty() -> ""
-            groups.any { it.id == current } -> current
-            else -> groups.first().id
-        }
+        val preferred = preferredGroupId?.takeIf { id -> groups.any { it.id == id } }
+        val resolved = preferred ?: current.takeIf { id -> groups.any { it.id == id } } ?: groups.firstOrNull()?.id.orEmpty()
         if (resolved != current) {
             setSelectedSubscriptionId(resolved)
         }
@@ -613,7 +610,11 @@ class MainViewModel(
         return result
     }
 
-    fun setupGroupTab(forceRefresh: Boolean = false): Job {
+    fun setupGroupTab(
+        forceRefresh: Boolean = false,
+        preferredGroupId: String? = null,
+        showImported: Boolean = false,
+    ): Job {
         setupGroupJob?.cancel()
         preloadJob?.cancel()
         selectedGroupLoadJob?.cancel()
@@ -633,7 +634,7 @@ class MainViewModel(
                         usageInfo = if (protected) usage?.copy(title = null) else usage,
                     )
                 }
-                val selectedGroup = resolveSelectedGroup(groups)
+                val selectedGroup = resolveSelectedGroup(groups, preferredGroupId)
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
                 groupServerFlows.keys.removeAll { it !in validIds }
@@ -644,6 +645,7 @@ class MainViewModel(
                         groups = groups,
                         selectedGroupId = selectedGroup,
                         selectedGuid = getSelectServer(),
+                        showImportedProfiles = it.showImportedProfiles || showImported && groups.isNotEmpty(),
                     )
                 }
                 groups.forEach { mutableServerGroupState(it.id) }
@@ -709,16 +711,17 @@ class MainViewModel(
         launchLoading {
             withContext(ioDispatcher) {
                 try {
+                    val existingGroups = getSubscriptions().mapTo(hashSetOf()) { it.guid }
                     val (count, countSub) = importBatchConfigFromText(
                         configText, AppConfig.DEFAULT_SUBSCRIPTION_ID, true
                     )
                     when {
                         count > 0 -> {
                             toast(getString(R.string.title_import_config_count, count))
-                            setupGroupTab(forceRefresh = true)
+                            refreshAfterImport(AppConfig.DEFAULT_SUBSCRIPTION_ID)
                         }
 
-                        countSub > 0 -> setupGroupTab(forceRefresh = true)
+                        countSub > 0 -> refreshAfterImport(getSubscriptions().firstOrNull { it.guid !in existingGroups }?.guid)
                         else -> toastError(R.string.toast_failure)
                     }
                 } catch (cancelled: CancellationException) {
@@ -732,6 +735,14 @@ class MainViewModel(
     }
 
 
+
+    fun refreshAfterImport(groupId: String?) {
+        setupGroupTab(forceRefresh = true, preferredGroupId = groupId, showImported = true)
+    }
+
+    fun importedProfilesShown() {
+        _uiState.update { it.copy(showImportedProfiles = false) }
+    }
 
     fun refreshSubscriptionsInForeground(automatic: Boolean) {
         val now = SystemClock.elapsedRealtime()

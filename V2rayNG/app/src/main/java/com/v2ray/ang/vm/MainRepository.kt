@@ -140,10 +140,11 @@ class MainRepository(
                 }
             )
         }
-        result += MmkvManager.decodeSubscriptions().filter { entry ->
-            entry.guid != AppConfig.DEFAULT_SUBSCRIPTION_ID ||
-                MmkvManager.decodeServerList(AppConfig.DEFAULT_SUBSCRIPTION_ID).isNotEmpty()
-        }
+        result += subscriptionsWithLocalProfiles(
+            subscriptions = MmkvManager.decodeSubscriptions(),
+            hasLocalProfiles = MmkvManager.decodeServerList(AppConfig.DEFAULT_SUBSCRIPTION_ID).isNotEmpty(),
+            localLabel = localizedContext.getString(R.string.product_imported_profiles),
+        )
         return result
     }
 
@@ -229,4 +230,19 @@ class MainRepository(
     override fun initAssets() {
         SettingsManager.initAssets(app, app.assets)
     }
+}
+
+/** Older imports and imports after a reset can have a profile index without a subscription record. */
+internal fun subscriptionsWithLocalProfiles(
+    subscriptions: List<SubscriptionCache>,
+    hasLocalProfiles: Boolean,
+    localLabel: String,
+): List<SubscriptionCache> {
+    val localId = AppConfig.DEFAULT_SUBSCRIPTION_ID
+    val remoteAndNamedGroups = subscriptions.filterNot { it.guid == localId }
+    if (!hasLocalProfiles) return remoteAndNamedGroups
+
+    val stored = subscriptions.firstOrNull { it.guid == localId }?.subscription
+    val local = stored?.copy(remarks = localLabel) ?: SubscriptionItem(remarks = localLabel, enabled = false)
+    return listOf(SubscriptionCache(localId, local)) + remoteAndNamedGroups
 }
