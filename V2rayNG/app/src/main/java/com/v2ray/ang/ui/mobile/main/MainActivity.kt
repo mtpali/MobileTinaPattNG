@@ -453,6 +453,9 @@ open class MainActivity : HelperBaseComponentActivity() {
                         mainViewModel.awaitInitialProfilePage()
                         return mainViewModel.smartServerGuids()
                     }
+                    override suspend fun hasAetherProfile(servers: List<String>) = withContext(Dispatchers.IO) {
+                        servers.any { MmkvManager.decodeServerConfig(it)?.configType == EConfigType.AETHER }
+                    }
                     override fun startProbe(batchId: Long, servers: List<String>) {
                         activeBatch = batchId
                         mainViewModel.testAllRealPing(smartBatch = batchId, smartGuids = servers)

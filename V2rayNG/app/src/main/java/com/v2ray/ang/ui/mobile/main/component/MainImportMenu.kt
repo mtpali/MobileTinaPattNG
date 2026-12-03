@@ -53,6 +53,7 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
 
 internal enum class ServerMenuAction(@StringRes val labelRes: Int) {
     ShareQRCode(R.string.share_method_qrcode),
+    ShareClipboard(R.string.share_method_clipboard),
     ShareFullContent(R.string.share_method_full_content),
     Edit(R.string.product_edit_profile),
     Share(R.string.product_share_profile),
@@ -65,7 +66,11 @@ internal fun serverMenuActions(
 ): List<ServerMenuAction> = when {
     includeManagementActions -> listOf(ServerMenuAction.Edit, ServerMenuAction.Share, ServerMenuAction.Delete)
     isComplexProfile -> listOf(ServerMenuAction.ShareFullContent)
-    else -> listOf(ServerMenuAction.ShareQRCode, ServerMenuAction.ShareFullContent)
+    else -> listOf(
+        ServerMenuAction.ShareQRCode,
+        ServerMenuAction.ShareClipboard,
+        ServerMenuAction.ShareFullContent,
+    )
 }
 
 @Composable
@@ -134,6 +139,7 @@ fun ShareMethodDialog(
 internal fun ServerMenuAction.dispatch(guid: String, profile: ProfileItem, onAction: (MainAction) -> Unit, onRemove: (String, String) -> Unit) {
     when (this) {
         ServerMenuAction.ShareQRCode -> onAction(MainAction.ShareQRCode(guid))
+        ServerMenuAction.ShareClipboard -> onAction(MainAction.ShareClipboard(guid))
         ServerMenuAction.Share -> Unit
         ServerMenuAction.ShareFullContent -> onAction(MainAction.ShareFullContent(guid))
         ServerMenuAction.Edit -> onAction(MainAction.EditServer(guid, profile))

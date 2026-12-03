@@ -16,6 +16,7 @@ class SmartConnectRunnerTest {
         var round = 0
         var acknowledged = true
         var connected = true
+        var containsAether = false
         var resultsRead = 0
         var cancellations = 0
         val batches = mutableListOf<Long>()
@@ -23,6 +24,7 @@ class SmartConnectRunnerTest {
         var snapshot: (Int, Long) -> Map<String, Long> = { _, _ -> mapOf("slow" to 120L, "fast" to 20L) }
         var onPause: suspend () -> Unit = {}
         override suspend fun servers() = profiles
+        override suspend fun hasAetherProfile(servers: List<String>) = containsAether
         override fun startProbe(batchId: Long, servers: List<String>) { round++; batches += batchId }
         override fun probeStarted(batchId: Long) = acknowledged
         override suspend fun results(servers: List<String>): Map<String, Long> { resultsRead++; return snapshot(round, time) }
@@ -86,11 +88,26 @@ class SmartConnectRunnerTest {
     fun aPositiveProbeSettlesWithoutWaitingForEveryUnresponsiveServer() {
         runBlocking {
             val runtime = FakeRuntime()
+            runtime.containsAether = true
             runtime.snapshot = { _, _ -> mapOf("fast" to 12L, "slow" to 0L) }
             assertEquals(SmartConnectRunner.Result.CONNECTED, SmartConnectRunner(runtime).run(70L))
             assertTrue(runtime.time in 350L..410L)
             assertEquals(listOf("fast"), runtime.starts)
         }
+    }
+
+    @Test
+    fun aSlowAetherProbeCanWinBeforeItsOwnBudgetExpires() = runBlocking {
+        val runtime = FakeRuntime()
+        runtime.containsAether = true
+        runtime.snapshot = { _, elapsed ->
+            mapOf("fast" to -1L, "slow" to if (elapsed < 9_000L) 0L else 125L)
+        }
+
+        assertEquals(SmartConnectRunner.Result.CONNECTED, SmartConnectRunner(runtime).run(75L))
+        assertEquals(listOf(75L), runtime.batches)
+        assertEquals(listOf("slow"), runtime.starts)
+        assertTrue(runtime.time in 9_000L..9_060L)
     }
 
     @Test

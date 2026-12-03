@@ -313,7 +313,7 @@
         <activity
             android:name=".ui.shortcut.TaskerActivity"
             android:exported="false"
-            android:icon="@mipmap/ic_launcher">
+            android:icon="@mipmap/icon">
             <intent-filter>
                 <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
             </intent-filter>

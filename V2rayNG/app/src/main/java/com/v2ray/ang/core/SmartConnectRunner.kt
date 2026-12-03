@@ -7,6 +7,7 @@ import kotlinx.coroutines.ensureActive
 internal class SmartConnectRunner(private val runtime: Runtime) {
     interface Runtime {
         suspend fun servers(): List<String>
+        suspend fun hasAetherProfile(servers: List<String>): Boolean
         fun startProbe(batchId: Long, servers: List<String>)
         fun probeStarted(batchId: Long): Boolean
         suspend fun results(servers: List<String>): Map<String, Long>
@@ -24,9 +25,10 @@ internal class SmartConnectRunner(private val runtime: Runtime) {
         currentCoroutineContext().ensureActive()
         if (servers.isEmpty()) return Result.NO_SERVERS
         val selected = if (servers.size == 1) servers.single() else {
-            probe(firstBatchId, servers, FIRST_PING_TIMEOUT_MS) ?: run {
+            val hasAetherProfile = runtime.hasAetherProfile(servers)
+            probe(firstBatchId, servers, FIRST_PING_TIMEOUT_MS, hasAetherProfile) ?: run {
                 runtime.pause(RETRY_DELAY_MS)
-                probe(firstBatchId + 1L, servers, RETRY_PING_TIMEOUT_MS)
+                probe(firstBatchId + 1L, servers, RETRY_PING_TIMEOUT_MS, hasAetherProfile)
             }
         } ?: return Result.NO_WORKING_SERVER
 
@@ -41,7 +43,9 @@ internal class SmartConnectRunner(private val runtime: Runtime) {
         return if (runtime.isRunning()) Result.CONNECTED else Result.START_TIMEOUT
     }
 
-    private suspend fun probe(batchId: Long, servers: List<String>, timeout: Long): String? {
+    private suspend fun probe(
+        batchId: Long, servers: List<String>, timeout: Long, hasAetherProfile: Boolean,
+    ): String? {
         currentCoroutineContext().ensureActive()
         runtime.startProbe(batchId, servers)
         val deadline = runtime.now() + timeout
@@ -53,9 +57,16 @@ internal class SmartConnectRunner(private val runtime: Runtime) {
                 if (runtime.now() >= deadline) return null
                 runtime.pause(BATCH_START_POLL_MS)
             }
+            // Aether measures through a tunnel it starts for the test. Wait for its own full
+            // budget after the batch starts while still settling early when a usable result arrives.
+            val resultDeadline = if (hasAetherProfile) {
+                runtime.now() + AetherDelayTester.TEST_BUDGET_MS + RESULT_POLL_MS
+            } else {
+                deadline
+            }
             var firstPositiveAt: Long? = null
             var results = emptyMap<String, Long>()
-            while (runtime.now() < deadline) {
+            while (runtime.now() < resultDeadline) {
                 currentCoroutineContext().ensureActive()
                 results = runtime.results(servers)
                 if (results.values.any { it > 0L } && firstPositiveAt == null) firstPositiveAt = runtime.now()

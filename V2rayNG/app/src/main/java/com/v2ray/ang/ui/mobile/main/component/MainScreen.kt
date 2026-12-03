@@ -21,7 +21,6 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,16 +41,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
 import com.v2ray.ang.handler.SubscriptionValidityLabel
+import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
-import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
@@ -73,7 +71,8 @@ fun MainScreen(
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val refreshingSubscriptions by mainViewModel.isRefreshingSubscriptions.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
-    val connecting = uiState.smartConnecting || uiState.status is MainStatus.Connecting
+    val connectingStatus = uiState.status as? MainStatus.Connecting
+    val connecting = uiState.smartConnecting || connectingStatus != null
     val selectedGuid = uiState.selectedGuid
     val currentServerFlow = remember(uiState.selectedGroupId, mainViewModel) {
         mainViewModel.serversForGroup(uiState.selectedGroupId)
@@ -129,18 +128,14 @@ fun MainScreen(
             mainViewModel.importedProfilesShown()
         }
     }
-    var expiryNoticeDismissed by rememberSaveable { mutableStateOf(false) }
+    var expiryNoticeShown by rememberSaveable { mutableStateOf(false) }
+    val expiryMessage = stringResource(R.string.product_subscription_ended)
     LaunchedEffect(uiState.importedSubscriptionExpired) {
-        if (!uiState.importedSubscriptionExpired) expiryNoticeDismissed = false
-    }
-    if (uiState.importedSubscriptionExpired && !expiryNoticeDismissed) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            ConfirmDialog(
-                message = stringResource(R.string.product_subscription_ended),
-                dismissText = null,
-                onConfirm = { expiryNoticeDismissed = true },
-                onDismiss = { expiryNoticeDismissed = true },
-            )
+        if (!uiState.importedSubscriptionExpired) {
+            expiryNoticeShown = false
+        } else if (!expiryNoticeShown) {
+            expiryNoticeShown = true
+            context.toast(expiryMessage)
         }
     }
     val searchQuery = uiState.searchQuery
@@ -309,6 +304,7 @@ fun MainScreen(
                     ProductAutoConnection(
                         isRunning = isRunning,
                         isConnecting = connecting,
+                        connectingMessage = connectingStatus?.message?.takeIf { isRunning && it.isNotBlank() },
                         hasFailed = uiState.connectionFailed,
                         subscriptionEnded = uiState.importedSubscriptionExpired ||
                             subscription?.validityLabel == SubscriptionValidityLabel.EXPIRED,
@@ -340,7 +336,11 @@ fun MainScreen(
                                 bottom = (dockHeight - 28.dp).coerceAtLeast(0.dp),
                             ),
                     ) {
-                        if (groups.isNotEmpty()) {
+                        if (uiState.importedSubscriptionExpired) {
+                            Box(Modifier.fillMaxSize()) {
+                                ExpiredProfileRow()
+                            }
+                        } else if (groups.isNotEmpty()) {
                             Column(
                                 modifier = Modifier.fillMaxSize(),
                             ) {
