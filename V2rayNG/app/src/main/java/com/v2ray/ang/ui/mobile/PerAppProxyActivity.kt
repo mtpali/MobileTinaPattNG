@@ -45,7 +45,6 @@ import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.compose.AppDropdownMenuItems
 import com.v2ray.ang.ui.mobile.compose.AppListItem
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
-import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.ItemDivider
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsBottomPadding
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
@@ -119,8 +118,6 @@ fun PerAppProxyScreen(
 ) {
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    var showInfoDialog by rememberSaveable { mutableStateOf(false) }
-    val onInfoClick = { showInfoDialog = true }
     val listState = rememberLazyListState()
 
     Scaffold(
@@ -234,13 +231,6 @@ fun PerAppProxyScreen(
                             )
                         )
                     }
-                    IconButton(onClick = onInfoClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_about_24dp),
-                            contentDescription = stringResource(R.string.acc_per_app_proxy_information),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
             AppDivider()
@@ -266,14 +256,5 @@ fun PerAppProxyScreen(
                 }
             }
         }
-    }
-
-    if (showInfoDialog) {
-        ConfirmDialog(
-            message = stringResource(R.string.summary_pref_per_app_proxy),
-            dismissText = null,
-            onConfirm = {},
-            onDismiss = { showInfoDialog = false },
-        )
     }
 }
