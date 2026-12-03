@@ -23,6 +23,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -80,7 +81,12 @@ internal fun SubscriptionInfoCard(info: SubscriptionUsageInfo, modifier: Modifie
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(days, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Text(
+                    days,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl),
+                    textAlign = TextAlign.Center,
+                )
                 Text(
                     text = stringResource(R.string.sub_info_traffic, stats.usedBytes.toTrafficString(), total),
                     modifier = Modifier.weight(1f),

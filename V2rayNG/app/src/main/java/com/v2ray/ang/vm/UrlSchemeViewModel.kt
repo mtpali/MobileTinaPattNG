@@ -38,22 +38,28 @@ class UrlSchemeViewModel(application: Application) : BaseViewModel(application) 
                 return@launch
             }
 
-            val result = withContext(Dispatchers.IO) {
+            val (result, groupId) = withContext(Dispatchers.IO) {
                 val fragment = uri?.fragment.takeIf { source.action == Intent.ACTION_VIEW }
                 val config = if (!fragment.isNullOrEmpty() && Uri.parse(text).fragment.isNullOrEmpty()) {
                     "$text#$fragment"
                 } else text
                 val existingGroups = MmkvManager.decodeSubscriptions().mapTo(hashSetOf()) { it.guid }
-                val (profiles, subscriptions) = AngConfigManager.importBatchConfig(config, AppConfig.DEFAULT_SUBSCRIPTION_ID, true)
+                val result = AngConfigManager.importBatchConfig(config, AppConfig.DEFAULT_SUBSCRIPTION_ID, true)
                 val groupId = when {
-                    profiles > 0 -> AppConfig.DEFAULT_SUBSCRIPTION_ID
-                    subscriptions > 0 -> MmkvManager.decodeSubscriptions().firstOrNull { it.guid !in existingGroups }?.guid
+                    result.profileCount > 0 -> AppConfig.DEFAULT_SUBSCRIPTION_ID
+                    result.subscriptionCount > 0 -> MmkvManager.decodeSubscriptions().firstOrNull { it.guid !in existingGroups }?.guid
                     else -> null
                 }
-                UrlSchemeViewModelEvent.ImportFinished(profiles > 0 || subscriptions > 0, groupId)
+                result to groupId
             }
-            toast(if (result.imported) R.string.import_subscription_success else R.string.import_subscription_failure)
-            _viewModelEvent.send(result)
+            when {
+                result.importedExpiry -> Unit
+                result.profileCount > 0 -> toast(getString(R.string.title_import_config_count, result.profileCount))
+                result.subscriptionCount > 0 -> toast(R.string.import_subscription_success)
+                else -> toastError(R.string.import_subscription_failure)
+            }
+            val imported = result.profileCount > 0 || result.subscriptionCount > 0
+            _viewModelEvent.send(UrlSchemeViewModelEvent.ImportFinished(imported, groupId))
         }
     }
 }

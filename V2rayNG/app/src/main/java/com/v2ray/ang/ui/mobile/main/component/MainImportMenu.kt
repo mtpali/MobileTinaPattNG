@@ -6,7 +6,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import com.v2ray.ang.R
@@ -111,19 +114,21 @@ fun ShareMethodDialog(
         isComplexProfile = profile.configType.isComplexType(),
         includeManagementActions = more,
     )
-    SelectListDialog(
-        options = menuActions,
-        optionText = { stringResource(it.labelRes) },
-        onSelected = { action ->
-            onDismiss()
-            if (action == ServerMenuAction.Share) {
-                onOpenShareOptions()
-            } else {
-                action.dispatch(guid, profile, onAction, onRemove)
-            }
-        },
-        onDismiss = onDismiss
-    )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        SelectListDialog(
+            options = menuActions,
+            optionText = { stringResource(it.labelRes) },
+            onSelected = { action ->
+                onDismiss()
+                if (action == ServerMenuAction.Share) {
+                    onOpenShareOptions()
+                } else {
+                    action.dispatch(guid, profile, onAction, onRemove)
+                }
+            },
+            onDismiss = onDismiss
+        )
+    }
 }
 
 internal fun ServerMenuAction.dispatch(guid: String, profile: ProfileItem, onAction: (MainAction) -> Unit, onRemove: (String, String) -> Unit) {

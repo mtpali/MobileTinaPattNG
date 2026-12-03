@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.core.MobileTinaSessionLimiter
+import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.service.CoreProxyOnlyService
 import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.CoreVpnService
@@ -18,12 +19,24 @@ import kotlinx.coroutines.withContext
 /** Stops a live tunnel before erasing the VPN profiles and subscriptions. */
 internal object MobileTinaResetManager {
     suspend fun reset(context: Context): Boolean = withStoppedTunnel(context) { lease ->
+        clearVpnData(context.applicationContext, lease)
+    }
+
+    suspend fun resetForImportedExpiry(context: Context): Boolean = withStoppedTunnel(context) { lease ->
+        if (!MmkvManager.shouldFinishImportedExpiry()) return@withStoppedTunnel true
         val app = context.applicationContext
-        MobileTinaSessionLimiter.cancel(app)
-        MobileTinaExpiryManager.cancel(app)
-        MmkvManager.decodeSubsList().forEach { SubscriptionUpdater.cancelOne(app, it) }
-        MmkvManager.clearProfilesAndSubscriptions(lease)
+        if (clearVpnData(app, lease, expiredByImport = true)) {
+            MessageHelper.sendMsg2UI(app, AppConfig.MSG_SERVERS_CHANGED, "")
+        }
         true
+    }
+
+    private fun clearVpnData(context: Context, lease: Long, expiredByImport: Boolean = false): Boolean {
+        MobileTinaSessionLimiter.cancel(context)
+        val activeVerifier = AppConfig.DEFAULT_SUBSCRIPTION_ID.takeIf { expiredByImport }
+        MobileTinaExpiryManager.cancel(context, activeVerifier)
+        MmkvManager.decodeSubsList().forEach { SubscriptionUpdater.cancelOne(context, it) }
+        return MmkvManager.clearProfilesAndSubscriptions(lease, expiredByImport)
     }
 
     internal suspend fun withStoppedTunnel(context: Context, operation: (lease: Long) -> Boolean): Boolean =

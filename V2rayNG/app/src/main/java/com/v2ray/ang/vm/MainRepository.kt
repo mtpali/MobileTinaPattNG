@@ -9,6 +9,7 @@ import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.ProfileImportResult
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -19,6 +20,7 @@ import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.MobileTinaExpiryManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
@@ -130,6 +132,8 @@ class MainRepository(
 
     override fun getStringArray(resId: Int): List<String> = localizedContext.resources.getStringArray(resId).toList()
 
+    override fun wasClearedForImportedExpiry(): Boolean = MmkvManager.wasClearedForImportedExpiry()
+
     override fun getSubscriptions(): List<SubscriptionCache> {
         val result = mutableListOf<SubscriptionCache>()
         if (isGroupAllDisplayEnabled()) {
@@ -190,7 +194,7 @@ class MainRepository(
         server: String?,
         subscriptionId: String,
         updateUI: Boolean
-    ): Pair<Int, Int> = AngConfigManager.importBatchConfig(server, subscriptionId, updateUI)
+    ): ProfileImportResult = AngConfigManager.importBatchConfig(server, subscriptionId, updateUI)
 
     override fun shareNonCustomConfigsToClipboard(guids: List<String>): Int =
         AngConfigManager.shareNonCustomConfigsToClipboard(app, guids)
@@ -224,6 +228,7 @@ class MainRepository(
     }
 
     override fun syncSubscriptions() {
+        MobileTinaExpiryManager.recoverPending(app)
         SubscriptionUpdater.sync(app)
     }
 

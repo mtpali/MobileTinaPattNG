@@ -16,6 +16,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
+import com.v2ray.ang.dto.ProfileImportResult
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -635,6 +636,8 @@ class MainViewModel(
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups, preferredGroupId)
+                val importedSubscriptionExpired = dataSource.wasClearedForImportedExpiry() &&
+                    groups.none { it.id.isNotBlank() }
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
                 groupServerFlows.keys.removeAll { it !in validIds }
@@ -646,6 +649,7 @@ class MainViewModel(
                         selectedGroupId = selectedGroup,
                         selectedGuid = getSelectServer(),
                         showImportedProfiles = it.showImportedProfiles || showImported && groups.isNotEmpty(),
+                        importedSubscriptionExpired = importedSubscriptionExpired,
                     )
                 }
                 groups.forEach { mutableServerGroupState(it.id) }
@@ -712,10 +716,11 @@ class MainViewModel(
             withContext(ioDispatcher) {
                 try {
                     val existingGroups = getSubscriptions().mapTo(hashSetOf()) { it.guid }
-                    val (count, countSub) = importBatchConfigFromText(
+                    val (count, countSub, importedExpiry) = importBatchConfigFromText(
                         configText, AppConfig.DEFAULT_SUBSCRIPTION_ID, true
                     )
                     when {
+                        importedExpiry -> Unit
                         count > 0 -> {
                             toast(getString(R.string.title_import_config_count, count))
                             refreshAfterImport(AppConfig.DEFAULT_SUBSCRIPTION_ID)
@@ -876,7 +881,7 @@ class MainViewModel(
                         cacheMutex.withLock { groupDataCache.clear() }
                         setupGroupTab(forceRefresh = true)
                     }
-                    toast(getString(R.string.title_del_config_count, count))
+                    toast(getString(R.string.title_del_invalid_config_count, count))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
@@ -1383,7 +1388,7 @@ class MainViewModel(
         server: String?,
         subscriptionId: String,
         updateUI: Boolean
-    ): Pair<Int, Int> = dataSource.importBatchConfig(server, subscriptionId, updateUI)
+    ): ProfileImportResult = dataSource.importBatchConfig(server, subscriptionId, updateUI)
 
 
 

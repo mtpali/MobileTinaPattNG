@@ -170,6 +170,85 @@ class SubscriptionIndexTest {
     }
 
     @Test
+    fun directExpiryMarkerClearsEveryGroupAndPersistsTheExpiredState() {
+        val defaultId = AppConfig.DEFAULT_SUBSCRIPTION_ID
+        mainValues["SUB_IDS"] = """["remote","other"]"""
+        mainValues["SUB_SERVERS_$defaultId"] = """["marker"]"""
+        mainValues["SUB_SERVERS_remote"] = """["normal"]"""
+        mainValues["SUB_SERVERS_other"] = """["unrelated"]"""
+        mainValues["SELECTED_SERVER"] = "normal"
+        mainValues["unrelated-setting"] = "keep"
+        subValues["remote"] = JsonUtil.toJson(SubscriptionItem(url = "https://example.com/sub"))
+        subValues["other"] = JsonUtil.toJson(SubscriptionItem(url = "https://example.com/other"))
+        stored("normal", "remote")
+        stored("unrelated", "other")
+        val marker = ProfileItem.create(EConfigType.SOCKS).apply {
+            subscriptionId = defaultId
+            server = "1"
+            serverPort = "1"
+        }
+        var state = 0
+        val boundSettings = MmkvManager::class.java.getDeclaredMethod("getSettingsStorage").run {
+            isAccessible = true
+            invoke(MmkvManager) as MMKV
+        }
+        whenever(boundSettings.decodeInt("IMPORTED_PROFILE_EXPIRY", 0)).thenAnswer { state }
+        whenever(boundSettings.encode(eq("IMPORTED_PROFILE_EXPIRY"), any<Int>())).thenAnswer {
+            state = it.getArgument(1)
+            true
+        }
+        whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(true)
+        doAnswer {
+            profileValues.clear()
+            null
+        }.whenever(profiles).clearAll()
+        doAnswer {
+            subValues.clear()
+            null
+        }.whenever(subs).clearAll()
+        doAnswer {
+            it.getArgument<Array<String>>(0).forEach(mainValues::remove)
+            null
+        }.whenever(main).removeValuesForKeys(any())
+
+        try {
+            mockStatic(SystemClock::class.java).use { clock ->
+                clock.`when`<Long> { SystemClock.elapsedRealtime() }.thenReturn(100L)
+                whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+
+                profileValues["marker"] = JsonUtil.toJson(marker.copy(username = "not-a-marker"))
+                assertFalse(MmkvManager.requestImportedExpiry(0L))
+                profileValues["marker"] = JsonUtil.toJson(marker)
+                assertFalse(MmkvManager.requestImportedExpiry(999L))
+                assertTrue(MmkvManager.requestImportedExpiry(0L))
+                assertTrue(MmkvManager.shouldFinishImportedExpiry())
+                assertFalse(MmkvManager.wasClearedForImportedExpiry())
+
+                whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(1_000L)
+                assertTrue(MmkvManager.clearProfilesAndSubscriptions(1_000L, expiredByImport = true))
+                assertTrue(MmkvManager.wasClearedForImportedExpiry())
+                assertFalse(MmkvManager.hasPendingImportedExpiry())
+                assertTrue(profileValues.isEmpty())
+                assertTrue(subValues.isEmpty())
+                assertEquals(mapOf("unrelated-setting" to "keep"), mainValues)
+
+                // An interrupted, already authorized cleanup can finish even after removing its marker.
+                state = 2
+                assertTrue(MmkvManager.shouldFinishImportedExpiry())
+                assertTrue(MmkvManager.clearProfilesAndSubscriptions(1_000L, expiredByImport = true))
+                assertTrue(MmkvManager.wasClearedForImportedExpiry())
+            }
+            verify(raws, org.mockito.kotlin.times(2)).clearAll()
+            verify(affiliations, org.mockito.kotlin.times(2)).clearAll()
+        } finally {
+            whenever(boundSettings.decodeLong("DATA_RESET_UNTIL")).thenReturn(0L)
+            whenever(boundSettings.decodeInt("IMPORTED_PROFILE_EXPIRY", 0)).thenReturn(0)
+            whenever(boundSettings.encode(eq("IMPORTED_PROFILE_EXPIRY"), any<Int>())).thenReturn(false)
+            whenever(boundSettings.encode(eq("DATA_WRITE_GENERATION"), eq(1L))).thenReturn(false)
+        }
+    }
+
+    @Test
     fun duplicateIdsKeepTheirFirstPositionWithoutWritingStorage() {
         val stored = """["second","first","second","third","first"]"""
         mainValues["SUB_IDS"] = stored
