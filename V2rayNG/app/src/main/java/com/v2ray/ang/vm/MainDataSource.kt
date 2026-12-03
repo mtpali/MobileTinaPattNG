@@ -1,5 +1,6 @@
 package com.v2ray.ang.vm
 
+import com.v2ray.ang.dto.ProfileImportResult
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
@@ -29,6 +30,7 @@ interface MainDataSource : Closeable {
     /** The items of the string array [resId], as the app's language has them. */
     fun getStringArray(resId: Int): List<String>
 
+    fun wasClearedForImportedExpiry(): Boolean
     fun getSubscriptions(): List<SubscriptionCache>
     fun getSubscriptionItem(id: String): SubscriptionItem?
 
@@ -56,7 +58,7 @@ interface MainDataSource : Closeable {
         server: String?,
         subscriptionId: String,
         updateUI: Boolean
-    ): Pair<Int, Int>
+    ): ProfileImportResult
 
     fun shareNonCustomConfigsToClipboard(guids: List<String>): Int
     fun share2QRCode(guid: String): android.graphics.Bitmap?

@@ -2,15 +2,15 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.content.Intent
+import android.app.Service
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
-import com.v2ray.ang.extension.toast
-import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
@@ -18,6 +18,7 @@ import com.v2ray.ang.root.RootManager
 import com.v2ray.ang.service.CoreProxyOnlyService
 import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.CoreVpnService
+import com.v2ray.ang.service.SmartConnectServiceDelegate
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 
@@ -25,14 +26,12 @@ object LauncherManager {
 
     fun startServiceFromToggle(context: Context): Boolean {
         if (MmkvManager.getSelectServer().isNullOrEmpty()) {
-            context.toast(R.string.app_tile_first_use)
             return false
         }
         try {
             startContextService(context)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
-            context.toast(e.message ?: e.javaClass.simpleName)
             return false
         }
         return true
@@ -49,12 +48,10 @@ object LauncherManager {
             startContextService(context)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
-            context.toast(e.message ?: e.javaClass.simpleName)
         }
     }
 
     fun stopService(context: Context) {
-        //context.toast(R.string.toast_services_stop)
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
     }
 
@@ -70,14 +67,17 @@ object LauncherManager {
         }
     }
 
-    internal fun hasUsableServer(config: ProfileItem): Boolean =
-        config.configType.isComplexType()
+    internal fun hasUsableServer(config: ProfileItem): Boolean {
+        if (config.isSubscriptionRetirementMarker()) return false
+        return config.configType.isComplexType()
             || config.configType == EConfigType.AETHER
             || Utils.isPureIpAddress(config.server.orEmpty())
             || Utils.isValidUrl(config.server)
+    }
 
     @Throws(Exception::class)
     private fun startContextService(context: Context) {
+        check(!MmkvManager.dataResetInProgress()) { context.getString(R.string.toast_failure) }
         // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
         // The check is performed in CoreServiceManager when the service starts in the daemon process.
 
@@ -101,15 +101,9 @@ object LauncherManager {
         SettingsManager.refreshRuntimeSocksPort()
 
         if (config.insecure == true && config.pinnedCA256.isNullOrEmpty()) {
-            context.toastError(R.string.toast_allow_insecure_deprecated)
-            Utils.setClipboard(context, context.getString(R.string.toast_allow_insecure_deprecated))
+            LogUtil.w(AppConfig.TAG, "LauncherManager: insecure configuration without certificate pinning")
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING)) {
-            context.toast(R.string.toast_warning_pref_proxysharing_short)
-        } else {
-            context.toast(R.string.toast_services_start)
-        }
 
         val isRootMode = SettingsManager.isRootMode()
         if (isRootMode && !RootManager.isRootAvailable()) {
@@ -117,17 +111,50 @@ object LauncherManager {
             error(context.getString(R.string.toast_root_required))
         }
 
-        val intent = if (isRootMode) {
-            LogUtil.i(AppConfig.TAG, "LauncherManager: Starting Root service")
-            Intent(context.applicationContext, CoreRootService::class.java)
-        } else if (SettingsManager.isVpnMode()) {
-            LogUtil.i(AppConfig.TAG, "LauncherManager: Starting VPN service")
-            Intent(context.applicationContext, CoreVpnService::class.java)
-        } else {
-            LogUtil.i(AppConfig.TAG, "LauncherManager: Starting Proxy service")
-            Intent(context.applicationContext, CoreProxyOnlyService::class.java)
-        }
+        startForegroundCommand(context, serviceIntent(context))
+    }
 
+    fun startSmartService(context: Context, toggle: Boolean = false) {
+        val intent = serviceIntent(context).apply {
+            action = if (toggle) SmartConnectServiceDelegate.ACTION_SMART_TOGGLE else SmartConnectServiceDelegate.ACTION_SMART_START
+        }
+        try {
+            check(!MmkvManager.dataResetInProgress()) { context.getString(R.string.toast_failure) }
+            startForegroundCommand(context, intent)
+        } catch (error: Exception) {
+            LogUtil.w(AppConfig.TAG, "Smart Connect: ${intent.component?.shortClassName} foreground start failed", error)
+        }
+    }
+
+    fun cancelPendingSmartConnect(context: Context, onResult: (Boolean) -> Unit = {}) {
+        MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_CANCEL_SMART_CONNECT, "", onResult)
+    }
+
+    internal fun prepareSmartProfile(context: Context, guid: String) {
+        val config = MmkvManager.decodeServerConfig(guid)
+        check(config != null && hasUsableServer(config)) { context.getString(R.string.toast_config_file_invalid) }
+        check(!SettingsManager.isRootMode() || RootManager.isRootAvailable()) { context.getString(R.string.toast_root_required) }
+        SettingsManager.refreshRuntimeSocksPort()
+        if (config.insecure == true && config.pinnedCA256.isNullOrEmpty()) {
+            LogUtil.w(AppConfig.TAG, "LauncherManager: insecure configuration without certificate pinning")
+        }
+    }
+
+    internal fun completeSmartStart(service: Service, token: String) {
+        service.startService(Intent(service, service.javaClass).apply {
+            action = SmartConnectServiceDelegate.ACTION_SMART_SELECTED
+            putExtra(MessageHelper.EXTRA_REQUEST_ID, token)
+        })
+    }
+
+    private fun serviceIntent(context: Context): Intent =
+        Intent(context.applicationContext, when {
+            SettingsManager.isRootMode() -> CoreRootService::class.java
+            SettingsManager.isVpnMode() -> CoreVpnService::class.java
+            else -> CoreProxyOnlyService::class.java
+        })
+
+    private fun startForegroundCommand(context: Context, intent: Intent) {
         try {
             ContextCompat.startForegroundService(context, intent)
         } catch (e: SecurityException) {

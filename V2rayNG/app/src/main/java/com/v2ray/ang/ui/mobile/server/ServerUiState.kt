@@ -52,7 +52,35 @@ class ServerUiState(
     secretKey: String = "",
     publicKey: String = "",
     preSharedKey: String = "",
-    reserved: String = "0,0,0",
+    reserved: String = "",
+    allowedIPs: String = "",
+    keepAlive: String = "",
+    isAmneziaWG: Boolean = false,
+    awgJc: String = "",
+    awgJmin: String = "",
+    awgJmax: String = "",
+    awgS1: String = "",
+    awgS2: String = "",
+    awgS3: String = "",
+    awgS4: String = "",
+    awgH1: String = "",
+    awgH2: String = "",
+    awgH3: String = "",
+    awgH4: String = "",
+    awgI1: String = "",
+    awgI2: String = "",
+    awgI3: String = "",
+    awgI4: String = "",
+    awgI5: String = "",
+    awgHeaderProtectionKey: String = "",
+    awgContentPaddingAddition: String = "",
+    awgRekeyAfterTime: String = "",
+    awgRekeyTimeout: String = "",
+    awgRejectAfterTime: String = "",
+    awgKeepaliveTimeout: String = "",
+    awgMaxHandshakeAttempts: String = "",
+    awgRandomizePacketTrailers: Boolean = false,
+    awgDisableCookieReplies: Boolean = false,
     localAddress: String = if (configType == EConfigType.MASQUE) "$MASQUE_LOCAL_ADDRESS_V4,$MASQUE_LOCAL_ADDRESS_V6" else "$WIREGUARD_LOCAL_ADDRESS_V4,$WIREGUARD_LOCAL_ADDRESS_V6",
     mtu: String = WIREGUARD_LOCAL_MTU,
     obfs: String = "",
@@ -146,6 +174,34 @@ class ServerUiState(
     var publicKey by mutableStateOf(publicKey)
     var preSharedKey by mutableStateOf(preSharedKey)
     var reserved by mutableStateOf(reserved)
+    var allowedIPs by mutableStateOf(allowedIPs)
+    var keepAlive by mutableStateOf(keepAlive)
+    var isAmneziaWG by mutableStateOf(isAmneziaWG)
+    var awgJc by mutableStateOf(awgJc)
+    var awgJmin by mutableStateOf(awgJmin)
+    var awgJmax by mutableStateOf(awgJmax)
+    var awgS1 by mutableStateOf(awgS1)
+    var awgS2 by mutableStateOf(awgS2)
+    var awgS3 by mutableStateOf(awgS3)
+    var awgS4 by mutableStateOf(awgS4)
+    var awgH1 by mutableStateOf(awgH1)
+    var awgH2 by mutableStateOf(awgH2)
+    var awgH3 by mutableStateOf(awgH3)
+    var awgH4 by mutableStateOf(awgH4)
+    var awgI1 by mutableStateOf(awgI1)
+    var awgI2 by mutableStateOf(awgI2)
+    var awgI3 by mutableStateOf(awgI3)
+    var awgI4 by mutableStateOf(awgI4)
+    var awgI5 by mutableStateOf(awgI5)
+    var awgHeaderProtectionKey by mutableStateOf(awgHeaderProtectionKey)
+    var awgContentPaddingAddition by mutableStateOf(awgContentPaddingAddition)
+    var awgRekeyAfterTime by mutableStateOf(awgRekeyAfterTime)
+    var awgRekeyTimeout by mutableStateOf(awgRekeyTimeout)
+    var awgRejectAfterTime by mutableStateOf(awgRejectAfterTime)
+    var awgKeepaliveTimeout by mutableStateOf(awgKeepaliveTimeout)
+    var awgMaxHandshakeAttempts by mutableStateOf(awgMaxHandshakeAttempts)
+    var awgRandomizePacketTrailers by mutableStateOf(awgRandomizePacketTrailers)
+    var awgDisableCookieReplies by mutableStateOf(awgDisableCookieReplies)
     var localAddress by mutableStateOf(localAddress)
     var mtu by mutableStateOf(mtu)
     var remoteDNS by mutableStateOf(remoteDNS)
@@ -363,7 +419,35 @@ class ServerUiState(
                 else -> null
             },
             preSharedKey = if (isWireguard) preSharedKey else null,
-            reserved = if (isWireguard) reserved else null,
+            reserved = if (isWireguard) com.v2ray.ang.core.WireguardReservedPolicy.outboundBytes(reserved)?.joinToString(",") else null,
+            allowedIPs = if (isWireguard) allowedIPs.nullIfBlank() else null,
+            keepAlive = if (isWireguard) keepAlive.toIntOrNull() else null,
+            isAmneziaWG = isWireguard && isAmneziaWG,
+            awgJc = if (isWireguard) awgJc.toIntOrNull() ?: 0 else 0,
+            awgJmin = if (isWireguard) awgJmin.toIntOrNull() ?: 0 else 0,
+            awgJmax = if (isWireguard) awgJmax.toIntOrNull() ?: 0 else 0,
+            awgS1 = if (isWireguard) awgS1.toIntOrNull() ?: 0 else 0,
+            awgS2 = if (isWireguard) awgS2.toIntOrNull() ?: 0 else 0,
+            awgS3 = if (isWireguard) awgS3.toIntOrNull() ?: 0 else 0,
+            awgS4 = if (isWireguard) awgS4.toIntOrNull() ?: 0 else 0,
+            awgH1 = if (isWireguard) awgH1.nullIfBlank() else null,
+            awgH2 = if (isWireguard) awgH2.nullIfBlank() else null,
+            awgH3 = if (isWireguard) awgH3.nullIfBlank() else null,
+            awgH4 = if (isWireguard) awgH4.nullIfBlank() else null,
+            awgI1 = if (isWireguard) awgI1.nullIfBlank() else null,
+            awgI2 = if (isWireguard) awgI2.nullIfBlank() else null,
+            awgI3 = if (isWireguard) awgI3.nullIfBlank() else null,
+            awgI4 = if (isWireguard) awgI4.nullIfBlank() else null,
+            awgI5 = if (isWireguard) awgI5.nullIfBlank() else null,
+            awgHeaderProtectionKey = if (isWireguard) awgHeaderProtectionKey.nullIfBlank() else null,
+            awgContentPaddingAddition = if (isWireguard) awgContentPaddingAddition.nullIfBlank() else null,
+            awgRekeyAfterTime = if (isWireguard) awgRekeyAfterTime.nullIfBlank() else null,
+            awgRekeyTimeout = if (isWireguard) awgRekeyTimeout.nullIfBlank() else null,
+            awgRejectAfterTime = if (isWireguard) awgRejectAfterTime.nullIfBlank() else null,
+            awgKeepaliveTimeout = if (isWireguard) awgKeepaliveTimeout.nullIfBlank() else null,
+            awgMaxHandshakeAttempts = if (isWireguard) awgMaxHandshakeAttempts.nullIfBlank() else null,
+            awgRandomizePacketTrailers = isWireguard && awgRandomizePacketTrailers,
+            awgDisableCookieReplies = isWireguard && awgDisableCookieReplies,
             localAddress = if (isWireguard || isMasque) localAddress else null,
             mtu = if (isWireguard) mtu.toIntOrNull() else null,
             remoteDNS = if (isWireguard || isMasque) remoteDNS else null,
@@ -482,7 +566,35 @@ class ServerUiState(
                 secretKey = initialConfig.secretKey ?: "",
                 publicKey = initialConfig.publicKey ?: "",
                 preSharedKey = initialConfig.preSharedKey ?: "",
-                reserved = initialConfig.reserved ?: "0,0,0",
+                reserved = initialConfig.reserved.orEmpty(),
+                allowedIPs = initialConfig.allowedIPs.orEmpty(),
+                keepAlive = initialConfig.keepAlive?.toString().orEmpty(),
+                isAmneziaWG = initialConfig.isAmneziaWG,
+                awgJc = initialConfig.awgJc.takeIf { it != 0 }?.toString().orEmpty(),
+                awgJmin = initialConfig.awgJmin.takeIf { it != 0 }?.toString().orEmpty(),
+                awgJmax = initialConfig.awgJmax.takeIf { it != 0 }?.toString().orEmpty(),
+                awgS1 = initialConfig.awgS1.takeIf { it != 0 }?.toString().orEmpty(),
+                awgS2 = initialConfig.awgS2.takeIf { it != 0 }?.toString().orEmpty(),
+                awgS3 = initialConfig.awgS3.takeIf { it != 0 }?.toString().orEmpty(),
+                awgS4 = initialConfig.awgS4.takeIf { it != 0 }?.toString().orEmpty(),
+                awgH1 = initialConfig.awgH1.orEmpty(),
+                awgH2 = initialConfig.awgH2.orEmpty(),
+                awgH3 = initialConfig.awgH3.orEmpty(),
+                awgH4 = initialConfig.awgH4.orEmpty(),
+                awgI1 = initialConfig.awgI1.orEmpty(),
+                awgI2 = initialConfig.awgI2.orEmpty(),
+                awgI3 = initialConfig.awgI3.orEmpty(),
+                awgI4 = initialConfig.awgI4.orEmpty(),
+                awgI5 = initialConfig.awgI5.orEmpty(),
+                awgHeaderProtectionKey = initialConfig.awgHeaderProtectionKey.orEmpty(),
+                awgContentPaddingAddition = initialConfig.awgContentPaddingAddition.orEmpty(),
+                awgRekeyAfterTime = initialConfig.awgRekeyAfterTime.orEmpty(),
+                awgRekeyTimeout = initialConfig.awgRekeyTimeout.orEmpty(),
+                awgRejectAfterTime = initialConfig.awgRejectAfterTime.orEmpty(),
+                awgKeepaliveTimeout = initialConfig.awgKeepaliveTimeout.orEmpty(),
+                awgMaxHandshakeAttempts = initialConfig.awgMaxHandshakeAttempts.orEmpty(),
+                awgRandomizePacketTrailers = initialConfig.awgRandomizePacketTrailers,
+                awgDisableCookieReplies = initialConfig.awgDisableCookieReplies,
                 localAddress = initialConfig.localAddress ?: "",
                 mtu = initialConfig.mtu?.toString() ?: WIREGUARD_LOCAL_MTU,
                 remoteDNS = initialConfig.remoteDNS ?: "",

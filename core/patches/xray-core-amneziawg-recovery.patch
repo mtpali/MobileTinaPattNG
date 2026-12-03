@@ -1,0 +1,203 @@
+--- a/proxy/wireguard/client.go
++++ b/proxy/wireguard/client.go
+@@ -33,6 +33,7 @@
+ 
+ type Handler struct {
+ 	p policy.Manager
++	conf *DeviceConfig
+ 
+ 	canup *atomic.Bool
+ 	tnet  *Net
+@@ -141,6 +142,11 @@
+ 	bind.ctx = context.Background()
+ 	bind.resolveFunc = MakeResolveLocal(d, streamSettings)
+ 	bind.listenFunc = func(ctx context.Context) (net.PacketConn, error) {
++		if conf.AmneziaConfig != "" {
++			var cancel context.CancelFunc
++			ctx, cancel = mobileAmneziaDialContext(ctx)
++			defer cancel()
++		}
+ 		dest, err := net.ParseDestination("udp:" + conf.Peers[0].Endpoint)
+ 		if err != nil {
+ 			return nil, err
+@@ -194,13 +200,14 @@
+ 		for _, ip := range peer.AllowedIps {
+ 			cfg.WriteString("allowed_ip=" + ip + "\n")
+ 		}
+-		if peer.KeepAlive != "" {
+-			cfg.WriteString("persistent_keepalive_interval=" + peer.KeepAlive + "\n")
++		if keepAlive := mobileAmneziaKeepalive(conf.AmneziaConfig != "", peer.KeepAlive); keepAlive != "" {
++			cfg.WriteString("persistent_keepalive_interval=" + keepAlive + "\n")
+ 		}
+ 	}
+ 
+ 	return &Handler{
+ 		p: p,
++		conf: conf,
+ 
+ 		canup: blockup.canup,
+ 		tnet:  tnet,
+@@ -303,6 +310,7 @@
+ func (h *Handler) Close() (err error) {
+ 	h.mu.Lock()
+ 	defer h.mu.Unlock()
++	amneziaHandlers.Delete(h)
+ 	if h.dev != nil {
+ 		h.dev.Close()
+ 		h.dev = nil
+@@ -326,7 +334,13 @@
+ 		}
+ 		h.ipc = ""
+ 	}
+-	return h.dev.Up()
++	if err := h.dev.Up(); err != nil {
++		return err
++	}
++	if h.conf.AmneziaConfig != "" {
++		amneziaHandlers.Store(h, struct{}{})
++	}
++	return nil
+ }
+ 
+ func MakeResolveLocal(d dns.Client, streamSettings *internet.MemoryStreamConfig) func(ctx context.Context, host string) (net.IP, error) {
+--- /dev/null
++++ b/proxy/wireguard/mobile_recovery.go
+@@ -0,0 +1,77 @@
++package wireguard
++
++import (
++	"context"
++	"time"
++	"encoding/hex"
++	"strconv"
++	"sync"
++
++	"github.com/amnezia-vpn/amneziawg-go/v3/device"
++)
++
++// Only live Amnezia devices participate; standard WireGuard is untouched.
++var amneziaHandlers sync.Map
++
++// RefreshAmneziaBindings reconnects protected UDP sockets after Android sleep or
++// a default-network change. The TUN, routing and existing core instance survive.
++func RefreshAmneziaBindings() error {
++	var firstError error
++	amneziaHandlers.Range(func(key, _ any) bool {
++		if err := key.(*Handler).refreshAmneziaBinding(); err != nil && firstError == nil {
++			firstError = err
++		}
++		return true
++	})
++	return firstError
++}
++
++func (h *Handler) refreshAmneziaBinding() error {
++	h.mu.Lock()
++	defer h.mu.Unlock()
++	if h.dev == nil || h.conf == nil || h.conf.AmneziaConfig == "" || !h.canup.Load() {
++		return nil
++	}
++	// A previously failed bind can leave the device up with no receive socket.
++	// BindUpdate explicitly reopens it, unlike Up() on an already-up device.
++	if err := h.dev.Up(); err != nil {
++		return err
++	}
++	if err := h.dev.BindUpdate(); err != nil {
++		return err
++	}
++	for _, config := range h.conf.Peers {
++		decoded, err := hex.DecodeString(config.PublicKey)
++		if err != nil || len(decoded) != 32 {
++			continue
++		}
++		var key device.NoisePublicKey
++		copy(key[:], decoded)
++		if peer := h.dev.LookupPeer(key); peer != nil {
++			if err := peer.SendHandshakeInitiation(false); err != nil {
++				return err
++			}
++		}
++	}
++	return nil
++}
++
++// Mobile NAT mappings commonly expire before long INI keepalive intervals.
++// Apply the mobile policy at runtime, also covering custom JSON and old imports.
++// Explicit zero remains an opt-out and stored/exported profiles are not rewritten.
++func mobileAmneziaKeepalive(amnezia bool, configured string) string {
++	if !amnezia || configured == "0" {
++		return configured
++	}
++	seconds, err := strconv.Atoi(configured)
++	if configured == "" || (err == nil && seconds > 25) {
++		return "25"
++	}
++	return configured
++}
++
++// Preserve routing/protection values while detaching a long-lived AWG socket
++// from the first request's cancellation. Each socket reopen is still bounded.
++func mobileAmneziaDialContext(ctx context.Context) (context.Context, context.CancelFunc) {
++    return context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
++}
+--- /dev/null
++++ b/proxy/wireguard/mobile_recovery_test.go
+@@ -0,0 +1,58 @@
++package wireguard
++
++import (
++ "testing"
++ "context"
++ "time"
++)
++
++func TestMobileAmneziaKeepalive(t *testing.T) {
++	for _, tt := range []struct {
++		awg         bool
++		input, want string
++	}{
++		{true, "", "25"}, {true, "1500", "25"}, {true, "60", "25"},
++		{true, "25", "25"}, {true, "10", "10"}, {true, "0", "0"},
++		{false, "", ""}, {false, "1500", "1500"}, {false, "0", "0"},
++		{true, "invalid", "invalid"},
++	} {
++		if got := mobileAmneziaKeepalive(tt.awg, tt.input); got != tt.want {
++			t.Errorf("awg=%v interval=%q: got %q want %q", tt.awg, tt.input, got, tt.want)
++		}
++	}
++}
++
++func TestRefreshClosedAmneziaHandler(t *testing.T) {
++	h := &Handler{}
++	amneziaHandlers.Store(h, struct{}{})
++	defer amneziaHandlers.Delete(h)
++	if err := RefreshAmneziaBindings(); err != nil {
++		t.Fatal(err)
++	}
++	if h.dev != nil {
++		t.Fatal("refresh resurrected a closed device")
++	}
++}
++
++func TestAmneziaCloseUnregistersHandler(t *testing.T) {
++    h := &Handler{}
++    amneziaHandlers.Store(h, struct{}{})
++    defer amneziaHandlers.Delete(h)
++    if err := h.Close(); err != nil { t.Fatal(err) }
++    if _, present := amneziaHandlers.Load(h); present { t.Fatal("closed handler remains registered") }
++    if err := RefreshAmneziaBindings(); err != nil { t.Fatal(err) }
++}
++
++func TestAmneziaDialDetachesRequestCancellation(t *testing.T) {
++    type contextKey struct{}
++    parent, cancelParent := context.WithCancel(context.WithValue(context.Background(), contextKey{}, "protected"))
++    cancelParent()
++    ctx, cancel := mobileAmneziaDialContext(parent)
++    defer cancel()
++    if ctx.Err() != nil { t.Fatalf("request cancellation killed AWG dial: %v", ctx.Err()) }
++    if ctx.Value(contextKey{}) != "protected" { t.Fatal("routing/protection context was lost") }
++    deadline, ok := ctx.Deadline()
++    if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > 15*time.Second { t.Fatal("AWG dial must have a 15-second bound") }
++    cancel()
++    if ctx.Err() != context.Canceled { t.Fatal("explicit cleanup did not cancel AWG dial") }
++}

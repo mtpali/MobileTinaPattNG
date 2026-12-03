@@ -6,6 +6,9 @@ import com.v2ray.ang.handler.MmkvManager
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.GeneralSecurityException
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -88,6 +91,30 @@ object PsiphonServerList {
      */
     fun bundledListGoesOver(copy: File, publishedAt: Long, keptByUser: Boolean): Boolean =
         !copy.exists() || (!keptByUser && publishedAt > copy.lastModified())
+
+    /**
+     * Publish the bundled list in one rename so readers in another process only see complete copies.
+     * [openAsset] is called only when there is no list or the bundle has a newer publication.
+     */
+    internal fun installBundledList(
+        target: File,
+        publishedAt: Long,
+        keptByUser: Boolean,
+        openAsset: () -> InputStream,
+    ): Boolean {
+        if (!bundledListGoesOver(target, publishedAt, keptByUser)) return false
+        val directory = requireNotNull(target.parentFile)
+        val pending = File.createTempFile("psiphon-servers-", ".tmp", directory)
+        try {
+            openAsset().use { input -> pending.outputStream().use { output -> input.copyTo(output) } }
+            if (publishedAt > 0) pending.setLastModified(publishedAt)
+            if (!bundledListGoesOver(target, publishedAt, keptByUser)) return false
+            Files.move(pending.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            return true
+        } finally {
+            pending.delete()
+        }
+    }
 
     /**
      * The exit countries the servers in [entries] offer, as ISO 3166-1 alpha-2 codes, sorted. An

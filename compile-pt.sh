@@ -28,7 +28,7 @@ if [[ ! -f "$BUILD_SCRIPT" ]]; then
 fi
 
 # The same ABIs the core is built for; see compile-aether.sh.
-ABIS="armeabi-v7a arm64-v8a x86_64"
+ABIS="${PATTNG_BUILD_ABIS:-armeabi-v7a arm64-v8a x86_64}"
 
 goarch_for () {
   case "$1" in

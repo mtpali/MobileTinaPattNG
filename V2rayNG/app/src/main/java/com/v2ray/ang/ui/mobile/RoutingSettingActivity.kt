@@ -43,6 +43,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.v2ray.ang.R
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.enums.RoutingType
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
@@ -136,6 +139,7 @@ fun RoutingSettingScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showPresetDialog by remember { mutableStateOf(false) }
 
+    var bypassIran by MmkvManager.rememberMmkvBool(AppConfig.PREF_BYPASS_IR_DOMAINS, true)
     val domainStrategies = stringArrayResource(R.array.routing_domain_strategy).toList()
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
@@ -193,6 +197,14 @@ fun RoutingSettingScreen(
                 .verticalScrollbar(lazyListState),
             contentPadding = NavigationBarsBottomPadding()
         ) {
+            item(key = "bypass_ir_domains") {
+                SettingsSwitchItem(
+                    title = stringResource(R.string.routing_bypass_ir_domains),
+                    summary = stringResource(R.string.routing_bypass_ir_domains_summary),
+                    checked = bypassIran,
+                    onCheckedChange = { bypassIran = it },
+                )
+            }
             item(key = "domain_strategy") {
                 SettingsListItem(
                     title = stringResource(R.string.routing_settings_domain_strategy),

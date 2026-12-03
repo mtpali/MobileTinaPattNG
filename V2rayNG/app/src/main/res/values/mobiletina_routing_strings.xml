@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="routing_bypass_ir_domains" translatable="false">Bypass .ir domains</string>
+    <string name="routing_bypass_ir_domains_summary" translatable="false">Connect to .ir sites directly. Uses domain detection for routing.</string>
+</resources>

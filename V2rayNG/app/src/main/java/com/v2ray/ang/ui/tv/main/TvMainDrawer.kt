@@ -66,13 +66,28 @@ import com.v2ray.ang.ui.tv.compose.dpadVerticalFocusNavigation
 import com.v2ray.ang.ui.tv.compose.requestFocusWhenReady
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
-import com.v2ray.ang.ui.mobile.main.component.drawerItems
-import com.v2ray.ang.ui.mobile.main.component.primaryDrawerItems
 
 private val V2rayNgFontFamily = FontFamily(Font(R.font.montserrat_thin))
 private val TvDrawerCollapsedWidth = 72.dp
 private val TvDrawerExpandedWidth = 272.dp
 private const val TV_DRAWER_WIDTH_ANIMATION_DURATION_MILLIS = 100
+
+private val primaryDrawerItems = listOf(
+    MainDestination.Subscriptions,
+    MainDestination.PerAppProxy,
+    MainDestination.Routing,
+    MainDestination.UserAssets,
+    MainDestination.Settings,
+)
+
+private val drawerItems = primaryDrawerItems + listOf(
+    MainDestination.TelegramChannel,
+    MainDestination.Logcat,
+    MainDestination.CheckUpdate,
+    MainDestination.BackupRestore,
+    MainDestination.About,
+    MainDestination.ResetVpn,
+)
 
 @Composable
 internal fun AppBrandTitle(

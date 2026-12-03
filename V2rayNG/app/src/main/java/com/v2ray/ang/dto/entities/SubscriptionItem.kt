@@ -17,5 +17,27 @@ data class SubscriptionItem(
     var overrideAddress: String? = null,
     var overridePort: Int? = null,
     var usageInfo: SubscriptionUsageInfo? = null,
-)
+    var actionRestricted: Boolean = false,
+    var trafficUploadBytes: Long? = null,
+    var trafficDownloadBytes: Long? = null,
+    var trafficTotalBytes: Long? = null,
+    var expireEpochSeconds: Long? = null,
+    var commentExpireEpochSeconds: Long? = null,
+) {
+    fun usageInfoForDisplay(): SubscriptionUsageInfo? {
+        val legacyUsage = if (trafficUploadBytes != null || trafficDownloadBytes != null ||
+            trafficTotalBytes != null || expireEpochSeconds != null
+        ) {
+            SubscriptionUsageInfo(
+                upload = trafficUploadBytes ?: 0L,
+                download = trafficDownloadBytes ?: 0L,
+                total = trafficTotalBytes ?: 0L,
+                expire = expireEpochSeconds ?: 0L,
+            )
+        } else null
+        val latestUsage = usageInfo ?: legacyUsage
+        val customExpiry = commentExpireEpochSeconds?.takeIf { it > 0L } ?: return latestUsage
+        return (latestUsage ?: SubscriptionUsageInfo()).copy(expire = customExpiry)
+    }
+}
 

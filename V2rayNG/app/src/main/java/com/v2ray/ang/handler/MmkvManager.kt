@@ -1,6 +1,7 @@
 package com.v2ray.ang.handler
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,14 +13,16 @@ import com.tencent.mmkv.MMKV
 import com.tencent.mmkv.MMKVHandler
 import com.tencent.mmkv.MMKVLogLevel
 import com.tencent.mmkv.MMKVRecoverStrategic
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
-import com.v2ray.ang.AppConfig.PREF_IS_BOOTED
 import com.v2ray.ang.AppConfig.PREF_ROUTING_RULESET
 import com.v2ray.ang.AppConfig.TAG
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.entities.AssetUrlCache
 import com.v2ray.ang.dto.entities.AssetUrlItem
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.EXPIRED_PROFILE_NAME
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
@@ -28,6 +31,8 @@ import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.extension.moveGuid
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.ui.w
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -53,6 +58,14 @@ object MmkvManager {
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
+    private const val KEY_DATA_RESET_UNTIL = "DATA_RESET_UNTIL"
+    private const val KEY_DATA_WRITE_GENERATION = "DATA_WRITE_GENERATION"
+    private const val KEY_IMPORTED_EXPIRY = "IMPORTED_PROFILE_EXPIRY"
+    private const val IMPORTED_EXPIRY_PROFILE_ID = "__imported_expiry_profile__"
+    private const val IMPORTED_EXPIRY_PENDING = 1
+    private const val IMPORTED_EXPIRY_CLEARING = 2
+    private const val IMPORTED_EXPIRY_APPLIED = 3
+    private const val RESET_LEASE_DURATION_MS = 120_000L
 
     private val recoveryHandler = object : MMKVHandler {
         override fun onMMKVCRCCheckFail(mmapID: String) =
@@ -91,6 +104,98 @@ object MmkvManager {
         }
     }
 
+    internal fun dataResetInProgress(): Boolean {
+        val leaseUntil = settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL)
+        if (leaseUntil <= 0L) return false
+        return (leaseUntil - SystemClock.elapsedRealtime()) in 1L..RESET_LEASE_DURATION_MS
+    }
+
+    internal fun dataWriteGeneration(): Long = settingsStorage.decodeLong(KEY_DATA_WRITE_GENERATION)
+
+    internal fun <T> withDataGeneration(generation: Long, block: () -> T): T? = withProfileIndexLock {
+        if (dataResetInProgress() || dataWriteGeneration() != generation) null else block()
+    }
+
+    internal fun beginDataReset(): Long? = withProfileIndexLock {
+        if (dataResetInProgress()) return@withProfileIndexLock null
+        val deadline = SystemClock.elapsedRealtime() + RESET_LEASE_DURATION_MS
+        requireStorageWrite(settingsStorage.encode(KEY_DATA_RESET_UNTIL, deadline), "Failed to start VPN reset")
+        deadline
+    }
+
+    internal fun endDataReset(lease: Long) = withProfileIndexLock {
+        if (settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) == lease) {
+            settingsStorage.removeValueForKey(KEY_DATA_RESET_UNTIL)
+        }
+    }
+
+    internal fun hasPendingImportedExpiry(): Boolean =
+        decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) in IMPORTED_EXPIRY_PENDING..IMPORTED_EXPIRY_CLEARING
+
+    internal fun shouldFinishImportedExpiry(): Boolean =
+        when (decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0)) {
+            IMPORTED_EXPIRY_CLEARING -> true
+            IMPORTED_EXPIRY_PENDING -> hasRetirementMarker(DEFAULT_SUBSCRIPTION_ID)
+            else -> false
+        }
+
+    internal fun wasClearedForImportedExpiry(): Boolean =
+        decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) == IMPORTED_EXPIRY_APPLIED
+
+    internal fun requestImportedExpiry(generation: Long): Boolean =
+        withDataGeneration(generation) {
+            if (!hasRetirementMarker(DEFAULT_SUBSCRIPTION_ID)) return@withDataGeneration false
+            if (decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) == IMPORTED_EXPIRY_CLEARING) return@withDataGeneration true
+            requireStorageWrite(settingsStorage.encode(KEY_IMPORTED_EXPIRY, IMPORTED_EXPIRY_PENDING),
+                "Failed to retain the imported expiry marker")
+            true
+        } ?: false
+
+    internal fun clearAppliedImportedExpiry(generation: Long) {
+        withDataGeneration(generation) {
+            if (wasClearedForImportedExpiry()) settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
+    }
+
+    internal fun clearMissingImportedExpiryMarker() = withProfileIndexLock {
+        if (decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) == IMPORTED_EXPIRY_PENDING &&
+            !hasRetirementMarker(DEFAULT_SUBSCRIPTION_ID)
+        ) {
+            settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
+    }
+
+    internal fun clearProfilesAndSubscriptions(lease: Long, expiredByImport: Boolean = false): Boolean = withProfileIndexLock {
+        check(dataResetInProgress() && settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) == lease)
+        if (expiredByImport) {
+            if (!shouldFinishImportedExpiry()) return@withProfileIndexLock false
+            // A retry can finish an authorized cleanup after the marker's own profile was already erased.
+            requireStorageWrite(settingsStorage.encode(KEY_IMPORTED_EXPIRY, IMPORTED_EXPIRY_CLEARING),
+                "Failed to retain the start of imported expiry cleanup")
+        }
+        requireStorageWrite(settingsStorage.encode(KEY_DATA_WRITE_GENERATION, dataWriteGeneration() + 1),
+            "Failed to invalidate writes predating VPN reset")
+        withTestResultLock {
+            profileFullStorage.clearAll()
+            serverRawStorage.clearAll()
+            serverAffStorage.clearAll()
+            subStorage.clearAll()
+            val profileKeys = mainStorage.allKeys().orEmpty().filter {
+                it == KEY_SUB_IDS || it == KEY_ANG_CONFIGS || it == KEY_SELECTED_SERVER || it.startsWith(KEY_SUB_SERVER_PREFIX)
+            }
+            mainStorage.removeValuesForKeys(profileKeys.toTypedArray())
+            settingsStorage.removeValueForKey(AppConfig.CACHE_SUBSCRIPTION_ID)
+        }
+        if (expiredByImport) {
+            saveImportedExpiryProfile()
+            requireStorageWrite(settingsStorage.encode(KEY_IMPORTED_EXPIRY, IMPORTED_EXPIRY_APPLIED),
+                "Failed to retain the completed imported expiry")
+        } else {
+            settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
+        true
+    }
+
     /**
      * PattNG: runs [block] holding the lock of the test results, across the app's processes, so that a result written
      * or cleared and a removal of the profiles whose test failed, see [tryRemoveFailedServer] and
@@ -110,6 +215,9 @@ object MmkvManager {
 
     private fun removeProfilePayloads(guids: Collection<String>) {
         if (guids.isEmpty()) return
+        if (IMPORTED_EXPIRY_PROFILE_ID in guids && wasClearedForImportedExpiry()) {
+            settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
         val keys = guids.toTypedArray()
         profileFullStorage.removeValuesForKeys(keys)
         serverAffStorage.removeValuesForKeys(keys)
@@ -203,7 +311,7 @@ object MmkvManager {
      */
     fun setSelectServer(guid: String) {
         withProfileIndexLock {
-            mainStorage.encode(KEY_SELECTED_SERVER, guid)
+            if (!dataResetInProgress()) mainStorage.encode(KEY_SELECTED_SERVER, guid)
         }
     }
 
@@ -356,6 +464,7 @@ object MmkvManager {
         rawConfigs: Map<String, String>,
         subscriptionId: String,
         append: Boolean,
+        preserveUnchanged: Boolean = false,
     ) {
         if (profiles.isEmpty()) return
 
@@ -365,6 +474,16 @@ object MmkvManager {
             } else {
                 decodeServerList(subscriptionId).toList()
             }
+            val replacedProfiles = replacedServers.associateWith(::decodeServerConfig)
+            val keptGroups = ProfileReplacement.findKeptGroups(replacedProfiles, profiles.values)
+            if (preserveUnchanged && replacedProfiles.size == profiles.size + keptGroups.size) {
+                val existing = replacedProfiles.filterKeys { it !in keptGroups }.mapNotNull { (guid, profile) ->
+                    profile?.let { it to decodeServerRaw(guid) }
+                }
+                val incoming = profiles.map { (guid, profile) -> profile to rawConfigs[guid] }
+                if (ProfileReplacement.hasSameSubscriptionProfiles(existing, incoming)) return@withProfileIndexLock
+            }
+
             val previousSelection = getSelectServer()
             val selectedProfile = if (!append &&
                 previousSelection != null &&
@@ -396,10 +515,7 @@ object MmkvManager {
             val serverList = if (append) {
                 decodeServerList(subscriptionId)
             } else {
-                ProfileReplacement.findKeptGroups(
-                    replacedProfiles = replacedServers.associateWith(::decodeServerConfig),
-                    profiles = profiles.values,
-                ).toMutableList()
+                keptGroups.toMutableList()
             }
             val indexedServers = serverList.toHashSet()
             profiles.keys.forEach { guid ->
@@ -450,6 +566,22 @@ object MmkvManager {
      * then its payloads, its raw configuration among them, which [removeServer] used to leave behind. False, with
      * nothing removed, when the storage refused the list without it, which is logged.
      */
+    // User-facing removal is separate from internal subscription replacement and full reset.
+    fun encodeUserServerConfig(guid: String, config: ProfileItem, raw: String? = null): String? = withProfileIndexLock {
+        if (dataResetInProgress()) return@withProfileIndexLock null
+        if (guid.isNotBlank() && decodeServerConfig(guid) != null && !ProfileActionPolicy.allowsProfile(guid)) return@withProfileIndexLock null
+        if (!ProfileActionPolicy.allowsSubscription(config.subscriptionId)) return@withProfileIndexLock null
+        if (raw == null) encodeServerConfig(guid, config) else encodeServerConfigWithRaw(guid, config, raw)
+    }
+
+    fun tryRemoveUserServer(guid: String): Boolean = withProfileIndexLock {
+        ProfileActionPolicy.allowsProfile(guid) && tryRemoveServer(guid)
+    }
+
+    fun removeUserInvalidServer(guid: String): Int = withProfileIndexLock {
+        if (ProfileActionPolicy.allowsProfile(guid)) removeInvalidServer(guid) else 0
+    }
+
     fun tryRemoveServer(guid: String): Boolean {
         if (guid.isBlank()) return true
         return withProfileIndexLock {
@@ -563,12 +695,13 @@ object MmkvManager {
      * @param guid The server GUID.
      * @param testResult The test delay in milliseconds.
      */
-    fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
+    fun encodeServerTestDelayMillis(guid: String, testResult: Long, generation: Long? = null) {
         if (guid.isBlank()) {
             return
         }
         // PattNG: under the lock of the test results, see withTestResultLock; a write the storage refused is logged.
         withTestResultLock {
+            if (generation != null && (dataResetInProgress() || dataWriteGeneration() != generation)) return
             val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
             aff.testDelayMillis = testResult
             if (!serverAffStorage.encode(guid, JsonUtil.toJson(aff))) {
@@ -796,11 +929,24 @@ object MmkvManager {
      * logged. Refused, the subscription is as it was: a new one leaves nothing behind, and one stored before is put
      * back as it was stored, which, refused too, is logged.
      */
+    fun tryEncodeUserSubscription(guid: String, edit: (SubscriptionItem) -> Unit): String? = withProfileIndexLock {
+        if (dataResetInProgress()) return@withProfileIndexLock null
+        val existing = guid.takeIf { it.isNotBlank() }?.let(::decodeSubscription)
+        if (guid.isNotBlank() && (existing == null || !ProfileActionPolicy.allows(existing))) return@withProfileIndexLock null
+        val item = existing ?: SubscriptionItem()
+        ProfileActionPolicy.seal(item)
+        edit(item)
+        tryEncodeSubscription(guid, item)
+    }
+
     fun tryEncodeSubscription(guid: String, subItem: SubscriptionItem, listFirst: Boolean = false): String? {
         val key = guid.ifBlank { Utils.getUuid() }
         return withProfileIndexLock {
             val previous = subStorage.decodeString(key)
-            if (!subStorage.encode(key, JsonUtil.toJson(subItem))) {
+            val oldItem = previous?.let { JsonUtil.fromJsonSafe(it, SubscriptionItem::class.java) }
+            val sealed = subItem.copy()
+            ProfileActionPolicy.seal(sealed, oldItem)
+            if (!subStorage.encode(key, JsonUtil.toJson(sealed))) {
                 LogUtil.e(TAG, "MmkvManager: the storage refused subscription $key")
                 return@withProfileIndexLock null
             }
@@ -826,7 +972,88 @@ object MmkvManager {
      * of the subscriptions back as it was stored, and should the storage refuse that too, the subscription stays out of
      * it, its profiles and payloads kept, which is logged as well.
      */
-    fun tryRemoveSubscription(subid: String): Boolean = withProfileIndexLock {
+    fun tryRemoveUserSubscription(subid: String): Boolean = withProfileIndexLock {
+        ProfileActionPolicy.allowsSubscription(subid) && tryRemoveSubscription(subid)
+    }
+
+    fun tryRemoveSubscription(subid: String): Boolean = removeSubscriptionPreserving(subid, emptySet())
+
+    internal fun hasRetirementMarker(subId: String): Boolean {
+        if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId)?.url.isNullOrBlank()) return false
+        return decodeServerList(subId).any {
+            it != IMPORTED_EXPIRY_PROFILE_ID && decodeServerConfig(it)?.isSubscriptionRetirementMarker() == true
+        }
+    }
+
+    private fun saveImportedExpiryProfile() {
+        val marker = ProfileItem.create(EConfigType.SOCKS).apply {
+            subscriptionId = DEFAULT_SUBSCRIPTION_ID
+            remarks = EXPIRED_PROFILE_NAME
+            server = "1"
+            serverPort = "1"
+        }
+        saveServerProfiles(mapOf(IMPORTED_EXPIRY_PROFILE_ID to marker), emptyMap(), DEFAULT_SUBSCRIPTION_ID, append = true)
+        requireStorageWrite(mainStorage.encode(KEY_SELECTED_SERVER, IMPORTED_EXPIRY_PROFILE_ID),
+            "Failed to select the imported expiry profile")
+    }
+
+    /** The previous release displayed the state without persisting a selectable profile. */
+    internal fun restoreImportedExpiryProfile() = withProfileIndexLock {
+        if (dataResetInProgress() || !wasClearedForImportedExpiry() || decodeAllServerList().isNotEmpty()) {
+            return@withProfileIndexLock false
+        }
+        saveImportedExpiryProfile()
+        true
+    }
+
+    internal fun retireSubscription(lease: Long, subId: String, fromMarker: Boolean): Boolean = withProfileIndexLock {
+        if (!dataResetInProgress() || settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) != lease) {
+            return@withProfileIndexLock false
+        }
+        val source = decodeSubscription(subId)
+        val originalGuids = decodeServerList(subId)
+        if (originalGuids.isEmpty() && source == null) return@withProfileIndexLock true
+        if (fromMarker && !hasRetirementMarker(subId)) return@withProfileIndexLock true
+
+        val markers = originalGuids.mapNotNull { guid ->
+            decodeServerConfig(guid)?.takeIf { it.isSubscriptionRetirementMarker() }?.let { guid to it }
+        }.toMap()
+        val brand = w.a()
+        val localGroup = tryEncodeSubscription("", SubscriptionItem(remarks = brand, enabled = false))
+            ?: return@withProfileIndexLock false
+        val savedPayloads = markers.keys.associateWith { profileFullStorage.decodeString(it) }
+        val movedProfiles = markers.ifEmpty {
+            mapOf(Utils.getUuid() to ProfileItem.create(EConfigType.SOCKS).apply {
+                server = "1"
+                serverPort = "1"
+                remarks = EXPIRED_PROFILE_NAME
+            })
+        }
+
+        val selected = getSelectServer()
+        try {
+            saveServerProfiles(
+                movedProfiles.mapValues { (_, profile) -> profile.copy(subscriptionId = localGroup, remarks = EXPIRED_PROFILE_NAME) },
+                emptyMap(), localGroup, append = true,
+            )
+            requireStorageWrite(settingsStorage.encode(KEY_DATA_WRITE_GENERATION, dataWriteGeneration() + 1),
+                "Failed to invalidate writes predating subscription retirement")
+            if (!removeSubscriptionPreserving(subId, markers.keys)) {
+                throw ProfileStorageException("Could not retire subscription $subId")
+            }
+        } catch (error: Exception) {
+            removeSubscriptionPreserving(localGroup, markers.keys)
+            removeProfilePayloads(movedProfiles.keys - markers.keys)
+            savedPayloads.forEach { (guid, json) -> if (json != null) profileFullStorage.encode(guid, json) }
+            throw error
+        }
+        if (selected == null || selected in originalGuids) {
+            mainStorage.encode(KEY_SELECTED_SERVER, movedProfiles.keys.first())
+        }
+        true
+    }
+
+    private fun removeSubscriptionPreserving(subid: String, preserve: Set<String>): Boolean = withProfileIndexLock {
         val storedSubs = mainStorage.decodeString(KEY_SUB_IDS)
         val subsList = decodeSubsList()
         val unlisted = subsList.remove(subid)
@@ -847,7 +1074,7 @@ object MmkvManager {
         if (selected != null && selected in serverList) {
             mainStorage.remove(KEY_SELECTED_SERVER)
         }
-        removeProfilePayloads(serverList)
+        removeProfilePayloads(serverList.filterNot(preserve::contains))
         subStorage.remove(subid)
         true
     }
@@ -869,7 +1096,9 @@ object MmkvManager {
         if (json.isNullOrBlank()) return null
         val item = JsonUtil.fromJsonSafe(json, SubscriptionItem::class.java)
             ?: if (newIfUnreadable) SubscriptionItem() else return true
+        ProfileActionPolicy.seal(item)
         if (!change(item)) return true
+        ProfileActionPolicy.seal(item)
         if (!subStorage.encode(subId, JsonUtil.toJson(item))) {
             LogUtil.e(TAG, "MmkvManager: the storage refused subscription $subId $what")
             return false
@@ -908,10 +1137,20 @@ object MmkvManager {
      * profiles the update stored for it go too: none stays selected, their list is emptied, then their payloads go.
      * Whether it is still stored; a refused write is logged.
      */
-    fun finishSubscriptionUpdate(subId: String, time: Long, usageInfo: SubscriptionUsageInfo?): Boolean = withProfileIndexLock {
+    internal fun finishSubscriptionUpdate(
+        subId: String,
+        time: Long,
+        usageInfo: SubscriptionUsageInfo?,
+        customExpiry: CustomSubscriptionExpiry? = null,
+    ): Boolean = withProfileIndexLock {
         val stored = changeStoredSubscription(subId, "with its update time", newIfUnreadable = false) { item ->
             item.lastUpdated = time
             item.usageInfo = usageInfo
+            item.trafficUploadBytes = usageInfo?.upload
+            item.trafficDownloadBytes = usageInfo?.download
+            item.trafficTotalBytes = usageInfo?.total
+            item.expireEpochSeconds = usageInfo?.expire
+            if (customExpiry != null) item.commentExpireEpochSeconds = customExpiry.epochSeconds
             true
         }
         if (stored != null) return@withProfileIndexLock true
@@ -928,6 +1167,13 @@ object MmkvManager {
         }
         removeProfilePayloads(serverList)
         false
+    }
+
+    internal fun updateCustomExpiry(subId: String, expiry: CustomSubscriptionExpiry) = withProfileIndexLock {
+        changeStoredSubscription(subId, "with its custom expiry", newIfUnreadable = false) { item ->
+            item.commentExpireEpochSeconds = expiry.epochSeconds
+            true
+        }
     }
 
     /**
@@ -1214,24 +1460,6 @@ object MmkvManager {
         return settingsStorage.decodeStringSet(key)
     }
 
-
-    /**
-     * Encodes the start on boot setting.
-     *
-     * @param startOnBoot Whether to start on boot.
-     */
-    fun encodeStartOnBoot(startOnBoot: Boolean) {
-        encodeSettings(PREF_IS_BOOTED, startOnBoot)
-    }
-
-    /**
-     * Decodes the start on boot setting.
-     *
-     * @return Whether to start on boot.
-     */
-    fun decodeStartOnBoot(): Boolean {
-        return decodeSettingsBool(PREF_IS_BOOTED, false)
-    }
 
     //endregion
 

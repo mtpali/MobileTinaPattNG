@@ -52,7 +52,7 @@ object CoreConfigContextBuilder {
             if (routingTargets) resolveRoutingOutbounds() else emptyList<CoreConfigContext.ResolvedOutbound>() to null
         val resolvedOutbounds = listOf(primaryResolvedOutbound) + routingResolvedOutbounds
         val (fallbackResolvedOutbounds, unresolvedFallback) = resolveFallbackOutbounds(resolvedOutbounds)
-        val routingDomainRules = collectRoutingDomainRulesForDns()
+        val routingDomainRules = collectRoutingDomainRulesForDns(routingTargets)
         val routingRegion = calculateRoutingRegionForDns()
 
         return CoreConfigContext(
@@ -362,9 +362,12 @@ object CoreConfigContextBuilder {
      *
      * outbounds are normalized into three tags only: proxy / direct / block.
      */
-    private fun collectRoutingDomainRulesForDns(): List<CoreConfigContext.RoutingDomainRule> {
-        val rulesetItems = MmkvManager.decodeRoutingRulesets() ?: return emptyList()
+    private fun collectRoutingDomainRulesForDns(runtime: Boolean): List<CoreConfigContext.RoutingDomainRule> {
+        val rulesetItems = MmkvManager.decodeRoutingRulesets().orEmpty()
         val result = mutableListOf<CoreConfigContext.RoutingDomainRule>()
+        if (runtime && MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_IR_DOMAINS, true)) {
+            result.add(CoreConfigContext.RoutingDomainRule(listOf(IranDomainBypass.DOMAIN_RULE), AppConfig.TAG_DIRECT))
+        }
 
         rulesetItems
             .asSequence()

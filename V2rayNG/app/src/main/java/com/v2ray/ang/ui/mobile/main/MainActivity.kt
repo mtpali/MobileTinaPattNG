@@ -1,7 +1,13 @@
 package com.v2ray.ang.ui.mobile.main
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -9,8 +15,22 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -20,6 +40,8 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.MobileTinaResetManager
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
@@ -44,14 +66,41 @@ import com.v2ray.ang.ui.mobile.server.ServerVmessActivity
 import com.v2ray.ang.ui.mobile.server.ServerWireguardActivity
 import com.v2ray.ang.ui.mobile.SettingsActivity
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
+import com.v2ray.ang.ui.mobile.main.component.FirstUseNotice
 import com.v2ray.ang.ui.mobile.main.component.MainScreen
 import com.v2ray.ang.ui.mobile.SubSettingActivity
 import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.ui.tv.main.TvMainActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import com.v2ray.ang.util.readBytesLimited
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val FIRST_USE_NOTICE_SEEN = "product_first_use_notice_seen"
+private const val FIRST_USE_PERMISSIONS_DONE = "product_first_use_permissions_done"
+private const val FIRST_USE_SYSTEM_DIALOG = "product_first_use_system_dialog"
 
 open class MainActivity : HelperBaseComponentActivity() {
+    private var connectionActionGeneration = 0L
+    private var smartPermissionPending = false
+    private var resetConfirmationVisible by mutableStateOf(false)
+    private var resetFailed by mutableStateOf(false)
+    private var offlineNoticeVisible by mutableStateOf(false)
+    private var subscriptionRefreshCheck: Job? = null
+    private var firstUseNoticeVisible by mutableStateOf(false)
+    private var firstUseSystemDialog = false
+
+    private val firstUseCamera =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestFirstUseVpn() }
+
+    // First-use consent only prepares Android's permission. Connection starts on user action.
+    private val firstUseVpn =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { finishFirstUse() }
 
     /** PattNG: whether this screen hands over to the TV screen, see [televisionDestination]. */
     private var forwardingToTv = false
@@ -74,6 +123,15 @@ open class MainActivity : HelperBaseComponentActivity() {
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode == RESULT_OK) startV2Ray()
+        }
+
+    private val requestSmartVpnPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            val pending = smartPermissionPending
+            smartPermissionPending = false
+            if (pending && it.resultCode == RESULT_OK && VpnService.prepare(this) == null) {
+                LauncherManager.startSmartService(this)
+            }
         }
 
     private val profileEditorLauncher =
@@ -113,8 +171,68 @@ open class MainActivity : HelperBaseComponentActivity() {
             return
         }
         mainViewModel.onAction(MainAction.Initialize)
+        handleImportIntent(intent)
 
-        checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        firstUseSystemDialog = savedInstanceState?.getBoolean(FIRST_USE_SYSTEM_DIALOG) == true
+        if (!firstUseSystemDialog) {
+            lifecycleScope.launch {
+                val seen = withContext(Dispatchers.IO) { MmkvManager.decodeSettingsBool(FIRST_USE_NOTICE_SEEN, false) }
+                if (seen) {
+                    continueFirstUse()
+                } else {
+                    firstUseNoticeVisible = true
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(FIRST_USE_SYSTEM_DIALOG, firstUseSystemDialog)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun dismissFirstUseNotice() {
+        if (!firstUseNoticeVisible) return
+        firstUseNoticeVisible = false
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { MmkvManager.encodeSettings(FIRST_USE_NOTICE_SEEN, true) }
+            continueFirstUse()
+        }
+    }
+
+    private suspend fun continueFirstUse() {
+        val done = withContext(Dispatchers.IO) { MmkvManager.decodeSettingsBool(FIRST_USE_PERMISSIONS_DONE, false) }
+        when {
+            done -> checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ->
+                requestFirstUseVpn()
+            else -> {
+                firstUseSystemDialog = true
+                firstUseCamera.launch(Manifest.permission.CAMERA)
+            }
+        }
+    }
+
+    private fun requestFirstUseVpn() {
+        firstUseSystemDialog = false
+        lifecycleScope.launch {
+            val vpnMode = withContext(Dispatchers.IO) { SettingsManager.isVpnMode() }
+            val intent = if (vpnMode) VpnService.prepare(this@MainActivity) else null
+            if (intent == null) {
+                finishFirstUse()
+            } else {
+                firstUseSystemDialog = true
+                firstUseVpn.launch(intent)
+            }
+        }
+    }
+
+    private fun finishFirstUse() {
+        firstUseSystemDialog = false
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { MmkvManager.encodeSettings(FIRST_USE_PERMISSIONS_DONE, true) }
+            checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        }
     }
 
     override fun onStart() {
@@ -123,11 +241,47 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.onAction(MainAction.RefreshServiceState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!forwardingToTv && this !is TvMainActivity) requestSubscriptionRefresh(automatic = true)
+    }
+
+    override fun onPause() {
+        subscriptionRefreshCheck?.cancel()
+        offlineNoticeVisible = false
+        super.onPause()
+    }
+
+    private fun requestSubscriptionRefresh(automatic: Boolean) {
+        if (subscriptionRefreshCheck?.isActive == true || mainViewModel.isRefreshingSubscriptions.value) return
+        subscriptionRefreshCheck = lifecycleScope.launch {
+            val connected = withContext(Dispatchers.IO) {
+                if (automatic && !MmkvManager.decodeSettingsBool(FIRST_USE_PERMISSIONS_DONE, false)) {
+                    return@withContext null
+                }
+                val manager = getSystemService(ConnectivityManager::class.java)
+                val capabilities = manager?.getNetworkCapabilities(manager.activeNetwork)
+                capabilities?.let {
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                } ?: false
+            }
+            if (connected == true) mainViewModel.refreshSubscriptionsInForeground(automatic)
+            else if (connected == false) offlineNoticeVisible = true
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) {
-            mainViewModel.onAction(MainAction.RefreshGroups)
-        }
+        handleImportIntent(intent)
+    }
+
+    private fun handleImportIntent(intent: Intent) {
+        if (!intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) return
+        val groupId = intent.getStringExtra(AppConfig.EXTRA_IMPORTED_GROUP)
+        intent.removeExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT)
+        intent.removeExtra(AppConfig.EXTRA_IMPORTED_GROUP)
+        mainViewModel.refreshAfterImport(groupId)
     }
 
     @Composable
@@ -135,6 +289,49 @@ open class MainActivity : HelperBaseComponentActivity() {
         if (forwardingToTv) return
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
+        if (firstUseNoticeVisible) {
+            FirstUseNotice(
+                onDismiss = ::dismissFirstUseNotice,
+                onContactDeveloper = ::openDeveloperTelegram,
+            )
+        }
+        if (offlineNoticeVisible) {
+            LaunchedEffect(Unit) {
+                delay(3_000L)
+                offlineNoticeVisible = false
+            }
+            AlertDialog(
+                onDismissRequest = { offlineNoticeVisible = false },
+                text = { Text(stringResource(R.string.product_enable_internet)) },
+                confirmButton = {},
+            )
+        }
+        if (resetFailed) {
+            AlertDialog(
+                onDismissRequest = { resetFailed = false },
+                text = { Text(stringResource(R.string.product_reset_failed)) },
+                confirmButton = {
+                    TextButton(onClick = { resetFailed = false }) { Text(stringResource(R.string.action_ok)) }
+                },
+            )
+        }
+        if (resetConfirmationVisible) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                AlertDialog(
+                    onDismissRequest = { resetConfirmationVisible = false },
+                    title = { Text(stringResource(R.string.product_reset_vpn)) },
+                    text = { Text(stringResource(R.string.product_confirm_reset_vpn)) },
+                    confirmButton = {
+                        TextButton(onClick = ::resetVpnData) { Text(stringResource(R.string.product_reset_vpn)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { resetConfirmationVisible = false }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    },
+                )
+            }
+        }
     }
 
     @Composable
@@ -143,12 +340,18 @@ open class MainActivity : HelperBaseComponentActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, onAction, onNavigate)
+        MainScreen(mainViewModel, onAction, onNavigate) { requestSubscriptionRefresh(automatic = false) }
     }
 
     private fun handleMainAction(action: MainAction) {
         when (action) {
+            MainAction.TestAllServers, MainAction.TestRealAllServers, MainAction.CancelTesting,
+            MainAction.Exit, MainAction.RestartService, is MainAction.SelectGroup, is MainAction.SelectServer -> cancelSmartConnect()
+            else -> Unit
+        }
+        when (action) {
             MainAction.ToggleService -> handleFabAction()
+            MainAction.SmartConnect -> handleSmartConnect()
             MainAction.TestCurrentServer -> handleLayoutTestClick()
             MainAction.ImportQRcode -> importQRcode()
             MainAction.ImportConfigLocal -> importConfigLocal()
@@ -184,22 +387,89 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainDestination.CheckUpdate -> Intent(this, CheckUpdateActivity::class.java)
             MainDestination.BackupRestore -> Intent(this, BackupActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
+            MainDestination.ResetVpn -> {
+                resetConfirmationVisible = true
+                return
+            }
             MainDestination.TelegramChannel -> {
-                Utils.openUri(this, AppConfig.TG_CHANNEL_URL)
+                openDeveloperTelegram()
                 return
             }
         }
         settingsActivityLauncher.launch(intent)
     }
 
-    private fun handleFabAction() {
+    private fun openDeveloperTelegram() {
+        val channel = "mobile_tina"
+        val channelUrl = "https://t.me/$channel"
+        val telegram = Uri.Builder().scheme("tg").authority("resolve").appendQueryParameter("domain", channel).build()
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, telegram))
+        } catch (_: ActivityNotFoundException) {
+            Utils.openUri(this, channelUrl)
+        }
+    }
+
+    private fun resetVpnData() {
+        resetConfirmationVisible = false
+        cancelSmartConnect()
+        mainViewModel.cancelAllPing()
+        lifecycleScope.launch {
+            if (MobileTinaResetManager.reset(applicationContext)) {
+                mainViewModel.setupGroupTab(forceRefresh = true)
+                mainViewModel.onAction(MainAction.RefreshServiceState)
+            } else {
+                resetFailed = true
+            }
+        }
+    }
+
+    private fun cancelSmartConnect() {
+        connectionActionGeneration++
+        smartPermissionPending = false
+        LauncherManager.cancelPendingSmartConnect(this)
+    }
+
+    private fun handleSmartConnect() {
         if (mainViewModel.uiState.value.isRunning) {
+            handleFabAction()
+            return
+        }
+        if (smartPermissionPending) {
+            cancelSmartConnect()
+            return
+        }
+        unlessSmartConnectWasCancelled {
+            val permission = if (SettingsManager.isVpnMode()) VpnService.prepare(this) else null
+            if (permission == null) {
+                LauncherManager.startSmartService(this)
+            } else {
+                smartPermissionPending = true
+                requestSmartVpnPermission.launch(permission)
+            }
+        }
+    }
+
+    private fun handleFabAction() {
+        if (smartPermissionPending) {
+            cancelSmartConnect()
+            return
+        }
+        if (mainViewModel.uiState.value.isRunning) {
+            connectionActionGeneration++
             LauncherManager.stopService(this)
-            // A service whose process died takes no stop and answers nothing; asking for its state right
-            // after lets that silence show the screen as stopped instead of leaving it connected.
             mainViewModel.onAction(MainAction.RefreshServiceState)
         } else {
-            requestServiceStart()
+            unlessSmartConnectWasCancelled(::requestServiceStart)
+        }
+    }
+
+    private fun unlessSmartConnectWasCancelled(action: () -> Unit) {
+        val generation = ++connectionActionGeneration
+        LauncherManager.cancelPendingSmartConnect(this) { cancelled ->
+            if (!cancelled && generation == connectionActionGeneration && !isFinishing && !isDestroyed) {
+                action()
+            }
         }
     }
 
@@ -213,14 +483,12 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleLayoutTestClick() {
-        if (mainViewModel.uiState.value.isRunning) {
-            mainViewModel.testCurrentServerRealPing()
-        }
+        mainViewModel.testSelectedServer()
     }
 
     private fun startV2Ray() {
         if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
-            toast(R.string.title_file_chooser)
+            mainViewModel.updateSmartConnect(false, failed = true)
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
@@ -264,17 +532,24 @@ open class MainActivity : HelperBaseComponentActivity() {
     private fun importConfigLocal() {
         launchFileChooser { uri ->
             if (uri == null) return@launchFileChooser
-            try {
-                contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                    mainViewModel.onAction(MainAction.ImportBatchConfig(reader.readText()))
+            lifecycleScope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { it.readBytesLimited(8 * 1024 * 1024).toString(Charsets.UTF_8) }
+                    } ?: return@launch
+                    mainViewModel.onAction(MainAction.ImportBatchConfig(text))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    LogUtil.w(AppConfig.TAG, "Local import failed: " + e.javaClass.simpleName)
+                    toast(R.string.toast_failure)
                 }
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to read content from URI", e)
             }
         }
     }
 
     private fun editServer(guid: String, profile: ProfileItem) {
+        if (!ProfileActionPolicy.allowsProfile(guid)) return
         val activityClass = when (profile.configType) {
             EConfigType.CUSTOM, EConfigType.CUSTOM_OUTBOUND -> ServerCustomConfigActivity::class.java
             EConfigType.POLICYGROUP -> ServerGroupActivity::class.java
@@ -304,7 +579,11 @@ open class MainActivity : HelperBaseComponentActivity() {
         val selected = mainViewModel.uiState.value.selectedGuid
         if (guid != selected) {
             mainViewModel.updateSelectedGuid(guid)
-            LauncherManager.restartService(this)
+            if (mainViewModel.isExpiryProfile(guid)) {
+                if (mainViewModel.uiState.value.isRunning) LauncherManager.stopService(this)
+            } else {
+                LauncherManager.restartService(this)
+            }
         }
     }
 

@@ -26,9 +26,9 @@ class MainImportMenuTest {
     }
 
     @Test
-    fun regularMoreMenuContainsEveryActionInDisplayOrder() {
+    fun regularMoreMenuShowsEditShareDeleteInOrder() {
         assertEquals(
-            ServerMenuAction.entries,
+            listOf(ServerMenuAction.Edit, ServerMenuAction.Share, ServerMenuAction.Delete),
             serverMenuActions(isComplexProfile = false, includeManagementActions = true),
         )
     }
@@ -43,11 +43,7 @@ class MainImportMenuTest {
 
     @Test
     fun complexMoreMenuRetainsManagementActions() {
-        val expected = listOf(
-            ServerMenuAction.ShareFullContent,
-            ServerMenuAction.Edit,
-            ServerMenuAction.Delete,
-        )
+        val expected = listOf(ServerMenuAction.Edit, ServerMenuAction.Share, ServerMenuAction.Delete)
         assertEquals(expected, serverMenuActions(isComplexProfile = true, includeManagementActions = true))
     }
 }

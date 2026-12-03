@@ -29,14 +29,10 @@ import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.random.Random
 
 object SettingsManager {
-
-    @Volatile
-    private var runtimeSocksPort: Int? = null
 
     fun initApp(context: Context) {
         ensureDefaultSettings()
@@ -316,9 +312,11 @@ object SettingsManager {
      * it, see [MmkvManager.tryRemoveSubscription]: refused, the subscription stays as it was, its updates scheduled again.
      * A default subscription the storage refused is logged.
      */
-    fun tryRemoveSubscriptionWithDefault(subid: String): Boolean {
+    fun tryRemoveSubscriptionWithDefault(subid: String, userAction: Boolean = false): Boolean {
+        if (userAction && !ProfileActionPolicy.allowsSubscription(subid)) return false
         SubscriptionUpdater.cancelOne(subId = subid)
-        if (!MmkvManager.tryRemoveSubscription(subid)) {
+        val removed = if (userAction) MmkvManager.tryRemoveUserSubscription(subid) else MmkvManager.tryRemoveSubscription(subid)
+        if (!removed) {
             SubscriptionUpdater.syncOne(subId = subid)
             return false
         }
@@ -335,7 +333,8 @@ object SettingsManager {
     fun getSocksPort(): Int {
         val port =
             if (IsDynamicSocksPort()) {
-                runtimeSocksPort ?: refreshRuntimeSocksPort()
+                val savedPort = MmkvManager.decodeSettingsInt(AppConfig.PREF_RUNTIME_SOCKS_PORT, 0)
+                if (savedPort in 10000..65535) savedPort else refreshRuntimeSocksPort()
             } else {
                 Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PORT), AppConfig.PORT_SOCKS.toInt())
             }
@@ -345,8 +344,9 @@ object SettingsManager {
     @Synchronized
     fun refreshRuntimeSocksPort(): Int? {
         if (IsDynamicSocksPort()) {
-            runtimeSocksPort = generateRandomSocksPort()
-            return runtimeSocksPort
+            val newPort = generateRandomSocksPort()
+            MmkvManager.encodeSettings(AppConfig.PREF_RUNTIME_SOCKS_PORT, newPort)
+            return newPort
         }
         return null
     }
@@ -399,36 +399,33 @@ object SettingsManager {
      * @param assets The AssetManager.
      */
     fun initAssets(context: Context, assets: AssetManager) {
-        val extFolder = Utils.userAssetPath(context)
-
+        ensureBundledPsiphonList(context, assets)
         try {
-            val geo = arrayOf(AppConfig.GEOSITE_DAT, AppConfig.GEOIP_DAT, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
-            // The bundled Psiphon list is the newest the build could fetch. It goes over the copy only when it
-            // was published after the copy was made, never over a file the user picked, and the copy takes the
-            // list's publication time so that the next build is compared with the list, not with the copy.
+            MobileTinaGeoAssetManager.ensureReady(context, assets)
+        } catch (e: Exception) {
+            LogUtil.e(ANG_PACKAGE, "Geo asset copy failed", e)
+        }
+    }
+
+    internal fun ensureBundledPsiphonList(context: Context, assets: AssetManager = context.assets) {
+        try {
             val publishedAt = PsiphonServerList.publishedAt(
                 runCatching { assets.open(AppConfig.PSIPHON_SERVERS_STAMP).use { it.bufferedReader().readText() } }.getOrNull()
             )
-            // "file" is the address the Asset files screen saves for a file the user picked.
-            val keptByUser = MmkvManager.decodeAssetUrls().any { it.assetUrl.remarks == AppConfig.PSIPHON_SERVERS_DAT && it.assetUrl.url == "file" }
-            assets.list("")
-                ?.filter { geo.contains(it) || it == AppConfig.PSIPHON_SERVERS_DAT }
-                ?.filter { name ->
-                    val copy = File(extFolder, name)
-                    if (name == AppConfig.PSIPHON_SERVERS_DAT) PsiphonServerList.bundledListGoesOver(copy, publishedAt, keptByUser) else !copy.exists()
-                }
-                ?.forEach {
-                    val target = File(extFolder, it)
-                    assets.open(it).use { input ->
-                        FileOutputStream(target).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    if (it == AppConfig.PSIPHON_SERVERS_DAT && publishedAt > 0) target.setLastModified(publishedAt)
-                    LogUtil.i(AppConfig.TAG, "Copied from apk assets folder to ${target.absolutePath}")
-                }
+            val keptByUser = MmkvManager.decodeAssetUrls().any {
+                it.assetUrl.remarks == AppConfig.PSIPHON_SERVERS_DAT && it.assetUrl.url == "file"
+            }
+            val directory = Utils.userAssetPath(context)
+            if (directory.isBlank()) return
+            val target = File(directory, AppConfig.PSIPHON_SERVERS_DAT)
+            val installed = PsiphonServerList.installBundledList(target, publishedAt, keptByUser) {
+                assets.open(AppConfig.PSIPHON_SERVERS_DAT)
+            }
+            if (installed) {
+                LogUtil.i(AppConfig.TAG, "Updated the bundled Psiphon server list")
+            }
         } catch (e: Exception) {
-            LogUtil.e(ANG_PACKAGE, "asset copy failed", e)
+            LogUtil.w(AppConfig.TAG, "Could not install the bundled Psiphon server list", e)
         }
     }
 
@@ -439,7 +436,7 @@ object SettingsManager {
     fun getDomesticDnsServers(): List<String> {
         val domesticDns =
             MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) ?: AppConfig.DNS_DIRECT
-        val ret = domesticDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
+        val ret = parseDnsServers(domesticDns) { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
         if (ret.isEmpty()) {
             return listOf(AppConfig.DNS_DIRECT)
         }
@@ -453,7 +450,7 @@ object SettingsManager {
     fun getRemoteDnsServers(): List<String> {
         val remoteDns =
             MmkvManager.decodeSettingsString(AppConfig.PREF_REMOTE_DNS) ?: AppConfig.DNS_PROXY
-        val ret = remoteDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
+        val ret = parseDnsServers(remoteDns) { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
         if (ret.isEmpty()) {
             return listOf(AppConfig.DNS_PROXY)
         }
@@ -466,7 +463,21 @@ object SettingsManager {
      */
     fun getVpnDnsServers(): List<String> {
         val vpnDns = MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_DNS) ?: AppConfig.DNS_VPN
-        return vpnDns.split(",").filter { Utils.isPureIpAddress(it) }
+        return parseDnsServers(vpnDns) { Utils.isPureIpAddress(it) }
+    }
+
+    /**
+     * Splits a comma-separated DNS preference into trimmed, valid entries.
+     *
+     * Users commonly type "1.1.1.1, 8.8.8.8"; without trimming, every entry after the first
+     * keeps its leading space and is silently rejected by the address validators.
+     *
+     * @param raw The raw preference value.
+     * @param isValid Predicate applied to each trimmed, non-empty entry.
+     * @return The valid entries in their original order.
+     */
+    internal fun parseDnsServers(raw: String, isValid: (String) -> Boolean): List<String> {
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() && isValid(it) }
     }
 
     /**
@@ -764,5 +775,4 @@ object SettingsManager {
             MmkvManager.tryEncodeSubscription(DEFAULT_SUBSCRIPTION_ID, defaultSub, listFirst = true)
         }
     }
-
 }
