@@ -66,6 +66,12 @@ internal object MobileTinaExpiryManager {
         }
     }
 
+    fun scheduleImportedMarker(context: Context, generation: Long): Boolean {
+        if (!MmkvManager.requestImportedExpiry(generation)) return false
+        enqueueVerification(context.applicationContext, AppConfig.DEFAULT_SUBSCRIPTION_ID, ExistingWorkPolicy.REPLACE)
+        return true
+    }
+
     fun checkRemoteMarker(context: Context, subscriptionId: String) {
         if (MmkvManager.hasRetirementMarker(subscriptionId)) {
             enqueueVerification(context.applicationContext, subscriptionId, ExistingWorkPolicy.KEEP)
@@ -76,12 +82,13 @@ internal object MobileTinaExpiryManager {
         val app = context.applicationContext
         migrateLegacyEntry(app)
         val groups = MmkvManager.decodeSubsList() + AppConfig.DEFAULT_SUBSCRIPTION_ID
-        (pendingSubscriptionIds() + groups.filter(MmkvManager::hasRetirementMarker))
+        val importedMarker = AppConfig.DEFAULT_SUBSCRIPTION_ID.takeIf { MmkvManager.hasPendingImportedExpiry() }
+        (pendingSubscriptionIds() + groups.filter(MmkvManager::hasRetirementMarker) + listOfNotNull(importedMarker))
             .distinct()
             .forEach { enqueueVerification(app, it, ExistingWorkPolicy.KEEP) }
     }
 
-    fun cancel(context: Context) {
+    fun cancel(context: Context, activeVerifier: String? = null) {
         val app = context.applicationContext
         val subscriptionIds = pendingSubscriptionIds()
         subscriptionIds.forEach { subscriptionId ->
@@ -92,7 +99,10 @@ internal object MobileTinaExpiryManager {
             .edit()
             .clear()
             .commit()
-        subscriptionIds.forEach { cancelScheduled(app, it) }
+        subscriptionIds.forEach { subscriptionId ->
+            if (subscriptionId == activeVerifier) cancelAlarmAndFallback(app, subscriptionId)
+            else cancelScheduled(app, subscriptionId)
+        }
     }
 
     fun cancelForSubscription(context: Context, subscriptionId: String) {
@@ -121,6 +131,12 @@ internal object MobileTinaExpiryManager {
         if (MmkvManager.dataResetInProgress()) return false
         val trigger = readTrigger(subscriptionId)
         val marker = MmkvManager.hasRetirementMarker(subscriptionId)
+        if (subscriptionId == AppConfig.DEFAULT_SUBSCRIPTION_ID && MmkvManager.hasPendingImportedExpiry()) {
+            if (MmkvManager.shouldFinishImportedExpiry()) {
+                return MobileTinaResetManager.resetForImportedExpiry(context)
+            }
+            MmkvManager.clearMissingImportedExpiryMarker()
+        }
         if (trigger <= 0L && !marker) return true
         if (!subscriptionStillExists(subscriptionId)) {
             cancelAlarmAndFallback(context, subscriptionId)
@@ -198,11 +214,14 @@ internal object MobileTinaExpiryManager {
     }
 
     private fun verificationRequest(subscriptionId: String, delayMillis: Long): androidx.work.OneTimeWorkRequest {
+        val importedMarker = subscriptionId == AppConfig.DEFAULT_SUBSCRIPTION_ID && MmkvManager.hasPendingImportedExpiry()
         val builder = OneTimeWorkRequestBuilder<ExpiryVerificationWorker>()
             .setInputData(workDataOf(WORK_INPUT_SUBSCRIPTION_ID to subscriptionId))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15L, TimeUnit.SECONDS)
+        if (!importedMarker) {
+            builder.setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        }
         // On Android 12+ this maps to an expedited JobScheduler job. Older Android
         // versions would require a foreground notification for expedited WorkManager
         // jobs, so they retain the ordinary zero-delay path.

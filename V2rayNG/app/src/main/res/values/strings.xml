@@ -18,13 +18,13 @@
     <string name="notification_channel_subscription_updates">Subscription updates</string>
     <string name="notification_channel_connection_checks">Connection checks</string>
     <string name="notification_action_stop_v2ray">خاموش کردن فیلترشکن</string>
-    <string name="toast_permission_denied">Permission denied</string>
-    <string name="toast_permission_denied_notification">Notification permission denied</string>
+    <string name="toast_permission_denied">مجوز رد شد</string>
+    <string name="toast_permission_denied_notification">مجوز نمایش اعلان رد شد</string>
     <string name="notification_action_more">Tap for more</string>
-    <string name="toast_services_start">Starting service</string>
-    <string name="toast_services_stop">Stopping service</string>
-    <string name="toast_services_success">Service started successfully</string>
-    <string name="toast_services_failure">Failed to start service</string>
+    <string name="toast_services_start">سرویس در حال راه‌اندازی است</string>
+    <string name="toast_services_stop">سرویس در حال توقف است</string>
+    <string name="toast_services_success">سرویس راه‌اندازی شد</string>
+    <string name="toast_services_failure">راه‌اندازی سرویس ناموفق بود</string>
 
     <!--ServerActivity-->
     <string name="title_server">Config</string>
@@ -46,19 +46,19 @@
     <string name="menu_item_import_config_manually_wireguard">Add [WireGuard]</string>
     <string name="menu_item_import_config_manually_hysteria2">Add [Hysteria2]</string>
     <string name="menu_item_import_config_manually_masque">Add [MASQUE]</string>
-    <string name="confirm_delete_visible_profiles">Are you sure you want to delete all profiles currently shown?</string>
-    <string name="confirm_delete_duplicate_profiles">Are you sure you want to delete all duplicate profiles currently shown?</string>
-    <string name="confirm_delete_invalid_profiles">Please test the profiles first. Are you sure you want to delete all invalid profiles currently shown?</string>
-    <string name="confirm_delete_profile">Are you sure you want to delete this profile?</string>
-    <string name="confirm_delete_policy_group">Are you sure you want to delete this policy group?</string>
-    <string name="confirm_delete_proxy_chain_member">Are you sure you want to delete this chain member?</string>
-    <string name="confirm_delete_routing_rule">Are you sure you want to delete this routing rule?</string>
-    <string name="confirm_delete_subscription_group">Are you sure you want to delete this subscription group?</string>
-    <string name="confirm_delete_asset_file">Are you sure you want to delete this asset file?</string>
-    <string name="confirm_delete_asset_source">Are you sure you want to delete this asset source?</string>
-    <string name="server_lab_remarks">remarks</string>
-    <string name="server_lab_address">address</string>
-    <string name="server_lab_port">port</string>
+    <string name="confirm_delete_visible_profiles">همهٔ کانفیگ‌های نمایش‌داده‌شده حذف شوند؟</string>
+    <string name="confirm_delete_duplicate_profiles">همهٔ کانفیگ‌های تکراریِ نمایش‌داده‌شده حذف شوند؟</string>
+    <string name="confirm_delete_invalid_profiles">ابتدا کانفیگ‌ها را تست کنید. همهٔ کانفیگ‌های غیرفعالِ نمایش‌داده‌شده حذف شوند؟</string>
+    <string name="confirm_delete_profile">این کانفیگ حذف شود؟</string>
+    <string name="confirm_delete_policy_group">این گروه سیاست‌گذاری حذف شود؟</string>
+    <string name="confirm_delete_proxy_chain_member">این عضو از زنجیرهٔ پراکسی حذف شود؟</string>
+    <string name="confirm_delete_routing_rule">این قانون مسیریابی حذف شود؟</string>
+    <string name="confirm_delete_subscription_group">این گروه اشتراک حذف شود؟</string>
+    <string name="confirm_delete_asset_file">این فایل حذف شود؟</string>
+    <string name="confirm_delete_asset_source">این منبع فایل حذف شود؟</string>
+    <string name="server_lab_remarks">نام کانفیگ</string>
+    <string name="server_lab_address">نشانی سرور</string>
+    <string name="server_lab_port">درگاه</string>
     <string name="server_lab_id">id</string>
     <string name="server_lab_alterid">alterId</string>
     <string name="server_lab_security">security</string>
@@ -90,9 +90,9 @@
     <string name="server_lab_cipher_suites">Cipher Suites</string>
     <string name="server_lab_curve_preferences">Curve Preferences</string>
     <string name="server_lab_enable_session_resumption">Enable Session Resumption</string>
-    <string name="toast_cipher_suites_need_unsafe">cipherSuites only apply with the unsafe fingerprint. Choose unsafe, or clear cipherSuites.</string>
-    <string name="toast_curve_preferences_need_unsafe">curvePreferences only apply with the unsafe fingerprint. Choose unsafe, or clear curvePreferences.</string>
-    <string name="toast_websocket_alpn_http1_only">WebSocket and HTTPUpgrade connect only with alpn http/1.1 or none. Choose http/1.1, or leave alpn empty.</string>
+    <string name="toast_cipher_suites_need_unsafe">گزینهٔ cipherSuites فقط با اثر انگشت unsafe کار می‌کند. unsafe را انتخاب کنید یا cipherSuites را خالی بگذارید.</string>
+    <string name="toast_curve_preferences_need_unsafe">گزینهٔ curvePreferences فقط با اثر انگشت unsafe کار می‌کند. unsafe را انتخاب کنید یا curvePreferences را خالی بگذارید.</string>
+    <string name="toast_websocket_alpn_http1_only">در WebSocket و HTTPUpgrade، مقدار ALPN باید http/1.1 یا خالی باشد.</string>
     <string name="server_lab_allow_insecure">allowInsecure</string>
     <string name="server_lab_sni" translatable="false">SNI</string>
     <string name="server_lab_address3">address</string>
@@ -120,23 +120,23 @@
     <string name="server_lab_remote_dns_hint">If empty, defaults to %1$s. IPv6 addresses are used only when IPv6 is enabled.</string>
     <string name="server_lab_kcp_mtu">mKCP MTU (optional, default 1350)</string>
     <string name="server_lab_kcp_tti">mKCP TTI (optional, default 50 ms)</string>
-    <string name="toast_success">Success</string>
-    <string name="toast_failure">Failure</string>
-    <string name="toast_none_data">No data available</string>
-    <string name="toast_incorrect_protocol">Incorrect protocol</string>
-    <string name="toast_decoding_failed">Decoding failed</string>
+    <string name="toast_success">عملیات انجام شد</string>
+    <string name="toast_failure">عملیات ناموفق بود</string>
+    <string name="toast_none_data">داده‌ای موجود نیست</string>
+    <string name="toast_incorrect_protocol">پروتکل نامعتبر است</string>
+    <string name="toast_decoding_failed">رمزگشایی ناموفق بود</string>
     <string name="title_file_chooser">Select a config</string>
-    <string name="toast_require_file_manager">Please install a file manager.</string>
+    <string name="toast_require_file_manager">لطفاً یک برنامهٔ مدیریت فایل نصب کنید.</string>
     <string name="server_customize_config">Customize config</string>
-    <string name="toast_config_file_invalid">Invalid config</string>
+    <string name="toast_config_file_invalid">کانفیگ نامعتبر است</string>
     <string name="server_lab_content">Content</string>
-    <string name="toast_none_data_clipboard">There is no data in the clipboard</string>
-    <string name="toast_invalid_url">Invalid URL</string>
-    <string name="toast_insecure_url_protocol">Do not use an insecure HTTP subscription URL</string>
+    <string name="toast_none_data_clipboard">حافظهٔ موقت خالی است</string>
+    <string name="toast_invalid_url">نشانی نامعتبر است</string>
+    <string name="toast_insecure_url_protocol">از نشانی ناامن HTTP برای اشتراک استفاده نکنید.</string>
     <string name="server_lab_need_inbound">Make sure the inbound port matches the settings</string>
-    <string name="toast_malformed_json">Invalid configuration.</string>
+    <string name="toast_malformed_json">کانفیگ نامعتبر است.</string>
     <string name="server_lab_request_host6">Host (SNI) (optional)</string>
-    <string name="toast_action_not_allowed">Action not allowed</string>
+    <string name="toast_action_not_allowed">انجام این عملیات مجاز نیست</string>
     <string name="server_obfs_password">Obfs password</string>
     <string name="server_obfs_type">Obfs type</string>
     <string name="server_lab_min_packet_size">Min packet size (optional, default 512)</string>
@@ -146,12 +146,12 @@
     <string name="server_lab_bandwidth_down">Download bandwidth (supported units: k/m/g/t)</string>
     <string name="server_lab_bandwidth_up">Upload bandwidth (supported units: k/m/g/t)</string>
     <string name="server_lab_xhttp_mode">XHTTP Mode</string>
-    <string name="server_lab_xhttp_extra">XHTTP Extra raw JSON, format: { XHTTPObject }</string>
+    <string name="server_lab_xhttp_extra">تنظیم اضافی XHTTP با قالب JSON { XHTTPObject }</string>
     <string name="server_lab_xdrive_service">xdrive service</string>
     <string name="server_lab_xdrive_remote_folder">xdrive remote folder</string>
     <string name="server_lab_xdrive_secrets">xdrive secrets, comma separated (Google Drive: ClientID,ClientSecret,RefreshToken; S3: AccessKey,SecretKey[,SessionToken])</string>
-    <string name="server_lab_xdrive_extra">xdrive Extra raw JSON, format: { XDriveObject } (s3, template, xmux…)</string>
-    <string name="server_lab_final_mask">finalMask raw JSON, format: { FinalMaskObject }</string>
+    <string name="server_lab_xdrive_extra">تنظیم اضافی xdrive با قالب JSON { XDriveObject } (s3، template، xmux…)</string>
+    <string name="server_lab_final_mask">تنظیم خام JSON برای finalMask با قالب { FinalMaskObject }</string>
     <string name="preset_replace_title">Replace the %1$s?</string>
     <string name="preset_replace_message">The current %1$s is not on the list and will be lost. Replace it with %2$s?</string>
     <string name="preset_action_replace">Replace</string>
@@ -166,20 +166,20 @@
     <string name="server_lab_target_strategy" translatable="false">targetStrategy</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
     <string name="server_lab_ech_outbound">echOutbound raw JSON, format: { OutboundObject }</string>
-    <string name="toast_ech_outbound_needs_ech_config_list">echOutbound requires echConfigList</string>
-    <string name="toast_ech_outbound_invalid_tag">echOutbound needs a \"tag\" that is not empty, not direct or block, and does not start with proxy</string>
-    <string name="toast_ech_outbound_tag_conflict">The tag \"%1$s\" of echOutbound is already used by another outbound</string>
+    <string name="toast_ech_outbound_needs_ech_config_list">تنظیم echOutbound به echConfigList نیاز دارد.</string>
+    <string name="toast_ech_outbound_invalid_tag">برچسب echOutbound نباید خالی، direct یا block باشد یا با proxy شروع شود.</string>
+    <string name="toast_ech_outbound_tag_conflict">برچسب «%1$s» در یک خروجی دیگر استفاده شده است.</string>
     <string name="server_lab_verify_peer_cert_by_name">Verify peer certificate by name</string>
     <string name="server_lab_pinned_ca256">Certificate fingerprint (SHA-256)</string>
     <string name="server_lab_browser_dialer">Enable Browser Dialer</string>
     <string name="server_lab_browser_dialer_tip">Only supports xhttp (packet-up) and ws outbound; TLS-related settings may be ignored or conflict</string>
-    <string name="toast_allow_insecure_deprecated">Current node uses an unencrypted connection. Your communication may be directly viewed by network intermediate facilities controlled by authoritarian governments.\nFor security reasons, such nodes cannot be connected via Xray core version 26.2.6+.\nIf it is a self-built node, please enable security encryption such as TLS, or pin the certificate pinnedCA256.\nIf it is a provider node, please contact the service provider to complete the technical upgrade. If the service provider refuses to cooperate, it is recommended to switch to a provider that pays more attention to user security.\nFor more information, please visit https://github.com/2dust/v2rayN/discussions/9460</string>
+    <string name="toast_allow_insecure_deprecated">کانفیگ فعلی از اتصال بدون رمزنگاری استفاده می‌کند و واسطه‌های شبکه می‌توانند ارتباط شما را ببینند.\nهستهٔ Xray از نسخهٔ 26.2.6 به بعد به چنین کانفیگ‌هایی متصل نمی‌شود.\nبرای کانفیگ شخصی، TLS را فعال کنید یا گواهی را با pinnedCA256 تثبیت کنید. برای کانفیگ اشتراکی، از ارائه‌دهنده بخواهید تنظیمات امنیتی را ارتقا دهد.\nاطلاعات بیشتر https://github.com/2dust/v2rayN/discussions/9460</string>
     <string name="pinned_ca256_action_fetch">Fetch certificate fingerprint</string>
-    <string name="toast_fetch_cert_sha256_success">Certificate fingerprint fetched successfully</string>
-    <string name="toast_fetch_cert_sha256_failed">Failed to fetch certificate fingerprint</string>
+    <string name="toast_fetch_cert_sha256_success">اثر انگشت گواهی دریافت شد</string>
+    <string name="toast_fetch_cert_sha256_failed">دریافت اثر انگشت گواهی ناموفق بود</string>
 
     <!-- UserAssetActivity -->
-    <string name="toast_asset_copy_failed">File copy failed, please use File Manager</string>
+    <string name="toast_asset_copy_failed">کپی فایل ناموفق بود. از برنامهٔ مدیریت فایل استفاده کنید.</string>
     <string name="menu_item_add_asset">Add asset</string>
     <string name="menu_item_add_file">Add files</string>
     <string name="menu_item_add_url">Add URL</string>
@@ -188,7 +188,7 @@
     <string name="menu_item_download_file">Download files</string>
     <string name="title_user_asset_add_url">Add asset URL</string>
     <string name="msg_file_not_found">File not found</string>
-    <string name="msg_remark_is_duplicate">This name already exists</string>
+    <string name="msg_remark_is_duplicate">این نام از قبل وجود دارد</string>
     <string name="asset_geo_files_sources">Geo file source (optional)</string>
 
     <!-- PerAppProxyActivity -->
@@ -199,7 +199,7 @@
     <string name="msg_enter_keywords">Enter keywords</string>
     <string name="switch_bypass_apps_mode">لیست سیاه</string>
     <string name="menu_item_select_proxy_app">Auto-select apps to be proxied</string>
-    <string name="msg_downloading_content">Downloading content</string>
+    <string name="msg_downloading_content">در حال دریافت محتوا</string>
     <string name="menu_item_export_proxy_app">Export to Clipboard</string>
     <string name="menu_item_import_proxy_app">Import from Clipboard</string>
     <string name="per_app_proxy_settings">Per-app settings</string>
@@ -217,10 +217,10 @@
     <string name="summary_pref_is_booted">Automatically connect to the selected server after the device starts. Android may restrict background starts.</string>
     <string name="title_system_vpn_settings">System VPN settings</string>
     <string name="summary_system_vpn_settings">Open Android VPN settings to configure Always-on VPN, if supported by this device.</string>
-    <string name="toast_system_vpn_settings_unavailable">System VPN settings are unavailable.</string>
+    <string name="toast_system_vpn_settings_unavailable">تنظیمات VPN سیستم در دسترس نیست.</string>
 
 
-    <string name="subscription_updater_job_tips">The task will run in the background, and progress information will be displayed in the notification.</string>
+    <string name="subscription_updater_job_tips">بروزرسانی در پس‌زمینه انجام می‌شود و پیشرفت آن در اعلان نمایش داده می‌شود.</string>
     <string name="title_pref_auto_test_after_update_subscription">Auto test after updating subscription</string>
     <string name="summary_pref_auto_test_after_update_subscription">Automated testing takes a long time. If enabled, the task will run in the background; otherwise, it will run on the current page.</string>
     <string name="title_pref_auto_remove_invalid_after_test">Auto delete invalid config after testing</string>
@@ -294,7 +294,7 @@
 
     <string name="title_pref_proxy_sharing_enabled">Allow connections from the LAN</string>
     <string name="summary_pref_proxy_sharing_enabled">Other devices can connect to proxy by your IP address through local proxy. Only enable in trusted networks to avoid unauthorized connections</string>
-    <string name="toast_warning_pref_proxysharing_short">Allow connections from the LAN. Make sure you are in a trusted network</string>
+    <string name="toast_warning_pref_proxysharing_short">اتصال از شبکهٔ محلی مجاز است. از شبکهٔ مطمئن استفاده کنید.</string>
 
     <string name="title_pref_socks_port">Local proxy port</string>
     <string name="title_pref_aether_listen_port">Aether listen port</string>
@@ -330,7 +330,7 @@
     <string name="title_pref_feedback">Feedback</string>
     <string name="summary_pref_feedback">Suggest improvements or report bugs on GitHub</string>
     <string name="summary_pref_tg_group">Join the Telegram group</string>
-    <string name="toast_tg_app_not_found">Telegram app not found</string>
+    <string name="toast_tg_app_not_found">برنامهٔ تلگرام پیدا نشد</string>
     <string name="title_privacy_policy">Privacy policy</string>
     <string name="title_qr_code">QR code</string>
     <string name="title_about">About</string>
@@ -362,7 +362,7 @@
     <string name="title_mode_settings">Mode Settings</string>
     <string name="title_root_mode_enabled">Enable root mode (root users)</string>
     <string name="summary_root_mode_enabled">Use root access for low-level transparent proxying. Root mode handles network traffic directly instead of using the Android VPN service. Standard mode, per-app routing, and VPN-related settings do not apply while root mode is enabled.</string>
-    <string name="toast_root_required">Root access is required for this feature</string>
+    <string name="toast_root_required">این قابلیت به دسترسی روت نیاز دارد</string>
     <string name="title_root_lan_sharing">Share VPN with LAN / tethered devices (root users)</string>
     <string name="summary_root_lan_sharing">Route traffic from Wi-Fi hotspot and USB-tethered devices through the VPN.</string>
 
@@ -379,7 +379,7 @@
     <string name="sub_setting_remarks">Remarks</string>
     <string name="sub_setting_url">Optional URL</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
-    <string name="sub_setting_request_headers">Request Headers (JSON format)</string>
+    <string name="sub_setting_request_headers">سربرگ‌های درخواست با قالب JSON</string>
     <string name="sub_setting_filter">Remarks filter (regular expression)</string>
     <string name="sub_setting_override_address">Override address</string>
     <string name="sub_setting_override_port">Override port</string>
@@ -392,8 +392,8 @@
     <string name="sub_setting_pre_profile_tip">Make sure the config remarks exist and are unique</string>
     <string name="sub_setting_entry_proxy_tip">The selected proxy is added before every profile in this subscription as the entry link in the proxy chain for that profile.</string>
     <string name="sub_setting_exit_proxy_tip">The selected proxy is added after every profile in this subscription as the exit link in the proxy chain for that profile.</string>
-    <string name="toast_invalid_update_interval">Invalid update interval. Minimum is 15 minutes.</string>
-    <string name="toast_invalid_override_port">Invalid override port. Use a value from 1 to 65535.</string>
+    <string name="toast_invalid_update_interval">فاصلهٔ بروزرسانی نامعتبر است. حداقل فاصله ۱۵ دقیقه است.</string>
+    <string name="toast_invalid_override_port">درگاه جایگزین باید بین ۱ تا ۶۵۵۳۵ باشد.</string>
     <string name="title_sub_update">Update subscription</string>
     <string name="title_ping_all_server">Test TCP delays (TCPing)</string>
     <string name="title_real_ping_all_server">Test real delays</string>
@@ -402,21 +402,21 @@
     <string name="title_filter_config">Filter configs</string>
     <string name="filter_config_all">All</string>
     <string name="summary_scan_qrcode">Tap the screen to open the camera and scan</string>
-    <string name="title_del_duplicate_config_count">Delete %d duplicate configs</string>
-    <string name="title_del_config_count">Delete %d configs</string>
-    <string name="title_import_config_count">Import %d configs</string>
-    <string name="title_export_config_count">Export %d configs</string>
+    <string name="title_del_duplicate_config_count">تعداد %1$d کانفیگ تکراری حذف شد</string>
+    <string name="title_del_config_count">تعداد %1$d کانفیگ حذف شد</string>
+    <string name="title_import_config_count">تعداد %1$d کانفیگ اضافه شده</string>
+    <string name="title_export_config_count">تعداد %1$d کانفیگ صادر شد</string>
     <plurals name="title_update_config_count">
-        <item quantity="one">Updated %1$d config</item>
-        <item quantity="other">Updated %1$d configs</item>
+        <item quantity="one">تعداد %1$d کانفیگ بروزرسانی شد</item>
+        <item quantity="other">تعداد %1$d کانفیگ بروزرسانی شد</item>
     </plurals>
     <plurals name="title_update_asset_count">
         <item quantity="one">Updated %1$d asset file</item>
         <item quantity="other">Updated %1$d asset files</item>
     </plurals>
-    <string name="title_update_subscription_result">Updated %1$d configs (%2$d success, %3$d failed, %4$d skipped)</string>
-    <string name="title_update_subscription_no_subscription">No subscriptions</string>
-    <string name="toast_server_not_found_in_group">Selected server not found in current group</string>
+    <string name="title_update_subscription_result">تعداد %1$d کانفیگ بروزرسانی شد (%2$d موفق، %3$d ناموفق، %4$d ردشده)</string>
+    <string name="title_update_subscription_no_subscription">اشتراکی برای بروزرسانی وجود ندارد</string>
+    <string name="toast_server_not_found_in_group">سرور انتخاب‌شده در گروه فعلی پیدا نشد</string>
     <string name="title_locate_selected_config">Find selected configuration</string>
 
     <string name="tasker_start_service">Start Service</string>
@@ -460,8 +460,8 @@
     <string name="connection_not_connected">Not connected</string>
     <string name="connection_running_task_left">Tests running: %s</string>
 
-    <string name="import_subscription_success">Subscription imported successfully</string>
-    <string name="import_subscription_failure">Import subscription failed</string>
+    <string name="import_subscription_success">اشتراک اضافه شد</string>
+    <string name="import_subscription_failure">افزودن اشتراک ناموفق بود</string>
     <string name="title_pref_hysteria_port_hopping_interval">Port Hopping Interval (seconds or min-max)</string>
     <string name="title_observatory_settings">Observatory Settings</string>
     <string name="title_pref_observatory_least_ping_interval">leastPing Interval</string>
@@ -469,13 +469,13 @@
     <string name="title_pref_observatory_least_load_method">leastLoad HTTP method</string>
     <string name="title_pref_observatory_least_load_sampling">leastLoad Sampling</string>
     <string name="title_pref_observatory_least_load_timeout">leastLoad Timeout</string>
-    <string name="toast_invalid_observatory_duration">Invalid duration. Use a value like 3m or 30s.</string>
-    <string name="toast_invalid_observatory_sampling">Invalid sampling. Use a positive number.</string>
-    <string name="toast_invalid_aether_listen_port">Use a port from 1024 to 65532 for the Aether listen port</string>
-    <string name="toast_aether_listen_port_local_proxy">The Aether listen port and the three ports after it cannot include the local proxy port</string>
+    <string name="toast_invalid_observatory_duration">مدت زمان نامعتبر است. از مقداری مانند 3m یا 30s استفاده کنید.</string>
+    <string name="toast_invalid_observatory_sampling">تعداد نمونه‌ها باید مثبت باشد.</string>
+    <string name="toast_invalid_aether_listen_port">درگاه Aether باید بین ۱۰۲۴ تا ۶۵۵۳۲ باشد.</string>
+    <string name="toast_aether_listen_port_local_proxy">درگاه Aether و سه درگاه بعدی نباید شامل درگاه پراکسی محلی باشند.</string>
 
     <string name="update_check_for_update">Check for update</string>
-    <string name="update_already_latest_version">Already on the latest version</string>
+    <string name="update_already_latest_version">آخرین نسخه نصب است</string>
     <string name="update_new_version_found">New version found: %s</string>
     <string name="update_now">Update now</string>
     <string name="update_check_pre_release">Check pre-release versions</string>
@@ -500,11 +500,11 @@
     <string name="title_profile_storage_cleanup">Repair profile storage</string>
     <string name="summary_profile_storage_cleanup">Remove unused profile data</string>
     <string name="message_profile_storage_cleanup">Delete profile data that is no longer used by any group? Selected profiles and data that cannot be safely classified will be kept.</string>
-    <string name="toast_profile_storage_cleanup">Unused profiles removed: %1$d</string>
-    <string name="toast_profile_storage_cleanup_skipped">Profile storage could not be safely classified. Nothing was removed.</string>
+    <string name="toast_profile_storage_cleanup">تعداد %1$d کانفیگ بلااستفاده حذف شد</string>
+    <string name="toast_profile_storage_cleanup_skipped">تشخیص کانفیگ‌های بلااستفاده ممکن نبود. هیچ کانفیگی حذف نشد.</string>
     <string name="title_configuration_share">Share config</string>
     <string name="title_webdav_config_setting">WebDAV Settings</string>
-    <string name="title_webdav_config_setting_unknown">Please configure WebDAV first.</string>
+    <string name="title_webdav_config_setting_unknown">ابتدا WebDAV را تنظیم کنید.</string>
     <string name="title_webdav_url">WebDAV server URL</string>
     <string name="title_webdav_user">Username</string>
     <string name="title_webdav_pass">Password</string>
@@ -514,7 +514,7 @@
     <string name="share_method_clipboard">Copy profile link</string>
     <string name="share_method_full_content">Copy full configuration</string>
     <string name="action_edit">Edit</string>
-    <string name="action_delete">Delete</string>
+    <string name="action_delete">حذف</string>
     <string name="action_close">Close</string>
 
     <string name="share_subscription_qrcode">QR code</string>
@@ -566,9 +566,9 @@
     <string name="backup_location_webdav" translatable="false">WebDAV</string>
 
     <string name="acc_refresh">Refresh log</string>
-    <string name="toast_permission_denied_for">%1$s permission denied</string>
+    <string name="toast_permission_denied_for">مجوز %1$s رد شد</string>
     <string name="acc_add_subscription">Add subscription</string>
-    <string name="toast_malformed_json_detail">Invalid configuration: %1$s</string>
+    <string name="toast_malformed_json_detail">کانفیگ نامعتبر است (%1$s)</string>
     <string name="acc_add_asset">Add asset source</string>
     <string name="acc_download_file">Download asset files</string>
     <string name="acc_qr_code">QR code</string>
@@ -614,7 +614,7 @@
     <string name="aether_lab_scan_mode">Scan mode</string>
     <string name="aether_lab_obfuscation">Obfuscation</string>
     <string name="aether_lab_ip_version">IP version</string>
-    <string name="aether_lab_exit_final_mask">exit-node finalMask raw JSON, format: { FinalMaskObject }</string>
+    <string name="aether_lab_exit_final_mask">تنظیم خام JSON برای finalMask نود خروجی، با قالب { FinalMaskObject }</string>
     <string name="aether_lab_exit_dial_mode" translatable="false">exit-node dialMode</string>
     <string name="aether_lab_exit_tcp_user_timeout" translatable="false">exit-node tcpUserTimeout</string>
     <string name="aether_lab_exit_node" translatable="false">exit-node</string>
@@ -623,14 +623,14 @@
     <string name="aether_hint_exit_node">The core dials out through this profile\'s outbound, as through a hop of a proxy chain; finalMask, dialMode and tcpUserTimeout below are for freedom only</string>
     <string name="aether_exit_node_unusable">The exit-node profile \"%1$s\" gives no outbound; choose another one, or freedom</string>
     <string name="aether_exit_node_ech_unusable">The echOutbound of the exit-node profile \"%1$s\" cannot be used; fix it in that profile, or choose another one, or freedom</string>
-    <string name="toast_profile_name_not_found">No profile named \"%1$s\" was found</string>
-    <string name="toast_profile_name_duplicate">Two profiles named \"%1$s\" were found; please rename one</string>
-    <string name="toast_profile_no_server">Profile \"%1$s\" has no server address, so a proxy chain cannot go through it</string>
-    <string name="toast_profile_group_not_fallback">\"%1$s\" is a policy group, and a policy group cannot be a fallback outbound; choose another profile</string>
-    <string name="toast_profile_group_not_hop">\"%1$s\" is a policy group, so a proxy chain cannot go through it; choose another profile</string>
-    <string name="toast_profile_chain_not_hop">\"%1$s\" is a proxy chain, so another proxy chain cannot go through it; choose another profile</string>
-    <string name="toast_profile_custom_not_hop">\"%1$s\" is a custom configuration, so a proxy chain cannot go through it; choose another profile</string>
-    <string name="toast_profile_custom_not_fallback">\"%1$s\" is a custom configuration, and a custom configuration cannot be a fallback outbound; choose another profile</string>
+    <string name="toast_profile_name_not_found">کانفیگی با نام «%1$s» پیدا نشد</string>
+    <string name="toast_profile_name_duplicate">دو کانفیگ با نام «%1$s» وجود دارد. نام یکی را تغییر دهید.</string>
+    <string name="toast_profile_no_server">کانفیگ «%1$s» نشانی سرور ندارد و برای زنجیرهٔ پراکسی قابل استفاده نیست.</string>
+    <string name="toast_profile_group_not_fallback">«%1$s» گروه سیاست‌گذاری است و نمی‌تواند خروجی جایگزین باشد. کانفیگ دیگری انتخاب کنید.</string>
+    <string name="toast_profile_group_not_hop">«%1$s» گروه سیاست‌گذاری است و در زنجیرهٔ پراکسی قابل استفاده نیست. کانفیگ دیگری انتخاب کنید.</string>
+    <string name="toast_profile_chain_not_hop">«%1$s» خودش زنجیرهٔ پراکسی است و در یک زنجیرهٔ دیگر قابل استفاده نیست. کانفیگ دیگری انتخاب کنید.</string>
+    <string name="toast_profile_custom_not_hop">«%1$s» کانفیگ سفارشی است و در زنجیرهٔ پراکسی قابل استفاده نیست. کانفیگ دیگری انتخاب کنید.</string>
+    <string name="toast_profile_custom_not_fallback">«%1$s» کانفیگ سفارشی است و نمی‌تواند خروجی جایگزین باشد. کانفیگ دیگری انتخاب کنید.</string>
     <string name="aether_keys_hint_fragment">Sends the ClientHello of the calls to the WARP API in pieces, for networks that filter the name of the API</string>
     <string name="aether_lab_fragment">Fragment ClientHello</string>
     <string name="aether_lab_fragment_size">Fragment size (bytes)</string>
@@ -643,8 +643,8 @@
     <string name="aether_hint_gool_peer">Leave blank for the endpoint WARP assigns</string>
     <string name="aether_action_scan">Scan for an endpoint</string>
     <string name="aether_action_scanning">Scanning…</string>
-    <string name="aether_scan_success">Endpoint found</string>
-    <string name="aether_scan_failed">No endpoint found</string>
+    <string name="aether_scan_success">نقطهٔ اتصال پیدا شد</string>
+    <string name="aether_scan_failed">نقطهٔ اتصال پیدا نشد</string>
     <string name="aether_invalid_endpoint">Use an IP address and a port, or leave the address empty to scan</string>
     <string name="aether_invalid_hop">Write an address and a port, such as 162.159.192.1:2408</string>
     <string name="aether_same_hop">The two hops must be different addresses</string>
@@ -716,7 +716,7 @@
     <string name="aether_log_scan_found_hops">Found outer hop %1$s and inner hop %2$s</string>
     <string name="aether_log_scan_cancelled">Scan cancelled</string>
     <string name="aether_log_key_renewing">Registering new WARP keys; the keys in use stay in place until all the new ones are ready…</string>
-    <string name="aether_log_key_renewed">The new WARP keys are in place and are used from the next connection</string>
+    <string name="aether_log_key_renewed">کلیدهای تازهٔ WARP ذخیره شدند و از اتصال بعدی استفاده می‌شوند.</string>
     <string name="aether_log_key_renew_failed">Registering the new WARP keys failed; the current keys were kept</string>
     <string name="aether_log_key_renew_cancelled">Getting new WARP keys cancelled</string>
     <string name="aether_log_masque_key_ready">MASQUE key: device %1$s, IPv4 %2$s, IPv6 %3$s</string>
@@ -842,7 +842,7 @@
     <string name="action_smart_connect" translatable="false">Smart Connect</string>
     <string name="product_connected" translatable="false">متصل شد</string>
     <string name="product_disconnected" translatable="false">فیلترشکن خاموش است</string>
-    <string name="product_connecting" translatable="false">درحال اتصال...</string>
+    <string name="product_connecting" translatable="false">در حال اتصال</string>
     <string name="product_connection_failed" translatable="false">اتصال ناموفق بود</string>
     <string name="product_subscription_ended" translatable="false">اشتراک شما به پایان رسید</string>
     <string name="product_tap_for_ping" translatable="false">برای بررسی پینگ لمس کنید</string>
@@ -853,7 +853,7 @@
     <string name="product_edit_profile" translatable="false">ویرایش</string>
     <string name="product_share_profile" translatable="false">اشتراک‌گذاری</string>
     <string name="product_delete_profile" translatable="false">حذف</string>
-    <string name="product_subscription_days_remaining" translatable="false">%1$d روز باقی‌مانده</string>
+    <string name="product_subscription_days_remaining" translatable="false">%1$d روز باقی مانده</string>
     <string name="product_menu_test_speed" translatable="false">تست سرعت</string>
     <string name="product_menu_sort" translatable="false">مرتب سازی</string>
     <string name="product_menu_update" translatable="false">بروزرسانی اشتراک</string>
@@ -875,5 +875,6 @@
     <string name="product_ping_format" translatable="false">پینگ : %1$s</string>
     <string name="product_enable_internet" translatable="false">لطفا اینترنت را روشن کنید</string>
     <string name="product_reset_failed" translatable="false">پاک‌سازی اشتراک‌ها و کانفیگ‌ها انجام نشد.</string>
-    <string name="product_imported_profiles" translatable="false">کانفیگ‌های واردشده</string>
+    <string name="product_imported_profiles" translatable="false">instagram : mobile.tina</string>
+    <string name="title_del_invalid_config_count">تعداد %1$d کانفیگ غیرفعال حذف شد</string>
 </resources>

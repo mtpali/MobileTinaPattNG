@@ -7,12 +7,14 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.TlsSettingsCheck
+import com.v2ray.ang.dto.ProfileImportResult
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
+import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.fmt.AetherFmt
@@ -192,46 +194,55 @@ object AngConfigManager {
      * @param server The server string.
      * @param subid The subscription ID.
      * @param append Whether to append the configurations.
-     * @return A pair containing the number of configurations and subscriptions imported.
+     * @return The imported profiles and subscriptions, or an expiry request for the local marker.
      */
-    fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
+    fun importBatchConfig(server: String?, subid: String, append: Boolean): ProfileImportResult {
         val generation = MmkvManager.dataWriteGeneration()
-        if (MmkvManager.dataResetInProgress()) return 0 to 0
+        if (MmkvManager.dataResetInProgress()) return ProfileImportResult()
         return try {
             val normalizedServer = MobileTinaImportNormalizer.normalize(server)
-            var count = parseBatchConfig(Utils.decode(normalizedServer), subid, append, generation)
+            var markerImported = false
+            val recordMarker = { markerImported = true }
+            var count = parseBatchConfig(Utils.decode(normalizedServer), subid, append, generation, onMarkerSaved = recordMarker)
             if (count <= 0) {
-                count = parseBatchConfig(normalizedServer, subid, append, generation)
+                count = parseBatchConfig(normalizedServer, subid, append, generation, onMarkerSaved = recordMarker)
             }
             if (count <= 0) {
-                count = parseCustomConfigServer(normalizedServer, subid, append, generation)
+                count = parseCustomConfigServer(normalizedServer, subid, append, generation, onMarkerSaved = recordMarker)
             }
 
             if (count > 0) {
+                val group = subid.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID }
+                val app = AngApplication.application
+                if (markerImported && group == AppConfig.DEFAULT_SUBSCRIPTION_ID &&
+                    MobileTinaExpiryManager.scheduleImportedMarker(app, generation)
+                ) {
+                    return ProfileImportResult(importedExpiry = true)
+                }
                 val customExpiry = CustomSubscriptionExpiry.parse(normalizedServer)
                     ?: CustomSubscriptionExpiry.parse(Utils.decode(normalizedServer))
                 if (customExpiry != null) {
                     MmkvManager.withDataGeneration(generation) {
-                        val group = subid.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID }
                         MmkvManager.updateCustomExpiry(group, customExpiry)
-                        MobileTinaExpiryManager.sync(AngApplication.application, group, customExpiry)
+                        MobileTinaExpiryManager.sync(app, group, customExpiry)
                     }
                 }
-                MobileTinaExpiryManager.checkRemoteMarker(AngApplication.application, subid.ifBlank { AppConfig.DEFAULT_SUBSCRIPTION_ID })
+                MobileTinaExpiryManager.checkRemoteMarker(app, group)
             }
 
             var countSub = parseBatchSubscription(normalizedServer, generation)
             if (countSub <= 0) {
                 countSub = parseBatchSubscription(Utils.decode(normalizedServer), generation)
             }
+            if (count > 0 || countSub > 0) MmkvManager.clearAppliedImportedExpiry(generation)
             if (countSub > 0) {
                 updateConfigViaSubAll()
             }
 
-            count to countSub
+            ProfileImportResult(count, countSub)
         } catch (e: ProfileStorageException) {
             LogUtil.e(AppConfig.TAG, "Failed to store imported profiles", e)
-            0 to 0
+            ProfileImportResult()
         }
     }
 
@@ -272,6 +283,7 @@ object AngConfigManager {
      */
     private fun parseBatchConfig(
         servers: String?, subid: String, append: Boolean, generation: Long, expectedSubscriptionUrl: String? = null,
+        onMarkerSaved: (() -> Unit)? = null,
     ): Int {
         try {
             if (servers == null) {
@@ -303,7 +315,7 @@ object AngConfigManager {
             allConfigs.forEach(TlsSettingsCheck::fixImportedAlpn)
 
             if (allConfigs.isNotEmpty()) {
-                if (!commitProfiles(allConfigs.map(::ParsedProfile), subid, append, generation, expectedSubscriptionUrl)) return 0
+                if (!commitProfiles(allConfigs.map(::ParsedProfile), subid, append, generation, expectedSubscriptionUrl, onMarkerSaved)) return 0
             }
 
             return allConfigs.size
@@ -328,6 +340,7 @@ object AngConfigManager {
         append: Boolean,
         generation: Long,
         expectedSubscriptionUrl: String?,
+        onMarkerSaved: (() -> Unit)?,
     ): Boolean {
         val keyToProfile = linkedMapOf<String, ProfileItem>()
         val rawConfigs = mutableMapOf<String, String>()
@@ -345,6 +358,7 @@ object AngConfigManager {
             MmkvManager.saveServerProfiles(
                 keyToProfile, rawConfigs, subid, append, preserveUnchanged = expectedSubscriptionUrl != null,
             )
+            if (onMarkerSaved != null && configs.any { it.profile.isSubscriptionRetirementMarker() }) onMarkerSaved()
             true
         } ?: false
     }
@@ -359,6 +373,7 @@ object AngConfigManager {
      */
     private fun parseCustomConfigServer(
         server: String?, subid: String, append: Boolean, generation: Long, expectedSubscriptionUrl: String? = null,
+        onMarkerSaved: (() -> Unit)? = null,
     ): Int {
         if (server == null) {
             return 0
@@ -381,7 +396,7 @@ object AngConfigManager {
                             rawConfig = JsonUtil.toJsonPretty(srv) ?: "",
                         )
                     }
-                    return if (commitProfiles(configs, subid, append, generation, expectedSubscriptionUrl)) configs.size else 0
+                    return if (commitProfiles(configs, subid, append, generation, expectedSubscriptionUrl, onMarkerSaved)) configs.size else 0
                 }
             } catch (e: ProfileStorageException) {
                 throw e
@@ -394,7 +409,7 @@ object AngConfigManager {
                 val config = CustomFmt.parse(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                return if (commitProfiles(listOf(ParsedProfile(config, server)), subid, append, generation, expectedSubscriptionUrl)) 1 else 0
+                return if (commitProfiles(listOf(ParsedProfile(config, server)), subid, append, generation, expectedSubscriptionUrl, onMarkerSaved)) 1 else 0
             } catch (e: ProfileStorageException) {
                 throw e
             } catch (e: Exception) {
@@ -406,7 +421,7 @@ object AngConfigManager {
                 val (config, rawOutbound) = CustomOutboundFmt.parse(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                return if (commitProfiles(listOf(ParsedProfile(config, rawOutbound)), subid, append, generation, expectedSubscriptionUrl)) 1 else 0
+                return if (commitProfiles(listOf(ParsedProfile(config, rawOutbound)), subid, append, generation, expectedSubscriptionUrl, onMarkerSaved)) 1 else 0
             } catch (e: ProfileStorageException) {
                 throw e
             } catch (e: Exception) {
@@ -418,7 +433,7 @@ object AngConfigManager {
                 val config = WireguardFmt.parseWireguardConfFile(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                return if (commitProfiles(listOf(ParsedProfile(config, server)), subid, append, generation, expectedSubscriptionUrl)) 1 else 0
+                return if (commitProfiles(listOf(ParsedProfile(config, server)), subid, append, generation, expectedSubscriptionUrl, onMarkerSaved)) 1 else 0
             } catch (e: ProfileStorageException) {
                 throw e
             } catch (e: Exception) {

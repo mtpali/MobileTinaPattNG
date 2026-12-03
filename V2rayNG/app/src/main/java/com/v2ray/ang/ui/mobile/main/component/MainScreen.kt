@@ -21,6 +21,7 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
@@ -49,6 +51,7 @@ import com.v2ray.ang.dto.entities.ServersCache
 import com.v2ray.ang.handler.SubscriptionValidityLabel
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
+import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
@@ -124,6 +127,20 @@ fun MainScreen(
         if (uiState.showImportedProfiles) {
             manualMode = true
             mainViewModel.importedProfilesShown()
+        }
+    }
+    var expiryNoticeDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(uiState.importedSubscriptionExpired) {
+        if (!uiState.importedSubscriptionExpired) expiryNoticeDismissed = false
+    }
+    if (uiState.importedSubscriptionExpired && !expiryNoticeDismissed) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            ConfirmDialog(
+                message = stringResource(R.string.product_subscription_ended),
+                dismissText = null,
+                onConfirm = { expiryNoticeDismissed = true },
+                onDismiss = { expiryNoticeDismissed = true },
+            )
         }
     }
     val searchQuery = uiState.searchQuery
@@ -293,7 +310,8 @@ fun MainScreen(
                         isRunning = isRunning,
                         isConnecting = connecting,
                         hasFailed = uiState.connectionFailed,
-                        subscriptionEnded = subscription?.validityLabel == SubscriptionValidityLabel.EXPIRED,
+                        subscriptionEnded = uiState.importedSubscriptionExpired ||
+                            subscription?.validityLabel == SubscriptionValidityLabel.EXPIRED,
                         selectedServerName = selectedServerName,
                         pingText = autoPingText,
                         canTestPing = canTestPing,

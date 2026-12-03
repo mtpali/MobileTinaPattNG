@@ -59,6 +59,10 @@ object MmkvManager {
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
     private const val KEY_DATA_RESET_UNTIL = "DATA_RESET_UNTIL"
     private const val KEY_DATA_WRITE_GENERATION = "DATA_WRITE_GENERATION"
+    private const val KEY_IMPORTED_EXPIRY = "IMPORTED_PROFILE_EXPIRY"
+    private const val IMPORTED_EXPIRY_PENDING = 1
+    private const val IMPORTED_EXPIRY_CLEARING = 2
+    private const val IMPORTED_EXPIRY_APPLIED = 3
     private const val RESET_LEASE_DURATION_MS = 120_000L
 
     private val recoveryHandler = object : MMKVHandler {
@@ -123,8 +127,50 @@ object MmkvManager {
         }
     }
 
-    internal fun clearProfilesAndSubscriptions(lease: Long) = withProfileIndexLock {
+    internal fun hasPendingImportedExpiry(): Boolean =
+        decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) in IMPORTED_EXPIRY_PENDING..IMPORTED_EXPIRY_CLEARING
+
+    internal fun shouldFinishImportedExpiry(): Boolean =
+        when (decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0)) {
+            IMPORTED_EXPIRY_CLEARING -> true
+            IMPORTED_EXPIRY_PENDING -> hasRetirementMarker(DEFAULT_SUBSCRIPTION_ID)
+            else -> false
+        }
+
+    internal fun wasClearedForImportedExpiry(): Boolean =
+        decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) == IMPORTED_EXPIRY_APPLIED
+
+    internal fun requestImportedExpiry(generation: Long): Boolean =
+        withDataGeneration(generation) {
+            if (!hasRetirementMarker(DEFAULT_SUBSCRIPTION_ID)) return@withDataGeneration false
+            if (decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) == IMPORTED_EXPIRY_CLEARING) return@withDataGeneration true
+            requireStorageWrite(settingsStorage.encode(KEY_IMPORTED_EXPIRY, IMPORTED_EXPIRY_PENDING),
+                "Failed to retain the imported expiry marker")
+            true
+        } ?: false
+
+    internal fun clearAppliedImportedExpiry(generation: Long) {
+        withDataGeneration(generation) {
+            if (wasClearedForImportedExpiry()) settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
+    }
+
+    internal fun clearMissingImportedExpiryMarker() = withProfileIndexLock {
+        if (decodeSettingsInt(KEY_IMPORTED_EXPIRY, 0) == IMPORTED_EXPIRY_PENDING &&
+            !hasRetirementMarker(DEFAULT_SUBSCRIPTION_ID)
+        ) {
+            settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
+    }
+
+    internal fun clearProfilesAndSubscriptions(lease: Long, expiredByImport: Boolean = false): Boolean = withProfileIndexLock {
         check(dataResetInProgress() && settingsStorage.decodeLong(KEY_DATA_RESET_UNTIL) == lease)
+        if (expiredByImport) {
+            if (!shouldFinishImportedExpiry()) return@withProfileIndexLock false
+            // A retry can finish an authorized cleanup after the marker's own profile was already erased.
+            requireStorageWrite(settingsStorage.encode(KEY_IMPORTED_EXPIRY, IMPORTED_EXPIRY_CLEARING),
+                "Failed to retain the start of imported expiry cleanup")
+        }
         requireStorageWrite(settingsStorage.encode(KEY_DATA_WRITE_GENERATION, dataWriteGeneration() + 1),
             "Failed to invalidate writes predating VPN reset")
         withTestResultLock {
@@ -138,6 +184,13 @@ object MmkvManager {
             mainStorage.removeValuesForKeys(profileKeys.toTypedArray())
             settingsStorage.removeValueForKey(AppConfig.CACHE_SUBSCRIPTION_ID)
         }
+        if (expiredByImport) {
+            requireStorageWrite(settingsStorage.encode(KEY_IMPORTED_EXPIRY, IMPORTED_EXPIRY_APPLIED),
+                "Failed to retain the completed imported expiry")
+        } else {
+            settingsStorage.removeValueForKey(KEY_IMPORTED_EXPIRY)
+        }
+        true
     }
 
     /**

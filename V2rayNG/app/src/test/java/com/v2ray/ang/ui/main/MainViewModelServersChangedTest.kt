@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.ProfileImportResult
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
@@ -102,6 +103,8 @@ class MainViewModelServersChangedTest {
         override fun getConfirmRemove() = false
         override fun getDoubleColumnDisplay() = false
         override fun getStringArray(resId: Int) = emptyList<String>()
+        override fun wasClearedForImportedExpiry() = false
+
         override fun getSubscriptions() = buildList {
             if (showAllGroup) add(SubscriptionCache("", SubscriptionItem(remarks = "All")))
             add(SubscriptionCache(SUB, SubscriptionItem(remarks = "Sub")))
@@ -162,7 +165,7 @@ class MainViewModelServersChangedTest {
         override fun clearAllTestDelayResults(guids: List<String>) = Unit
         override fun sortByTestResultsForSub(subId: String) = Unit
         override fun getSubsList() = listOf(SUB)
-        override suspend fun importBatchConfig(server: String?, subscriptionId: String, updateUI: Boolean) = 0 to 0
+        override suspend fun importBatchConfig(server: String?, subscriptionId: String, updateUI: Boolean) = ProfileImportResult()
         override fun shareNonCustomConfigsToClipboard(guids: List<String>) = 0
         override fun share2QRCode(guid: String): Bitmap? = null
         override fun queryServiceState() = Unit
