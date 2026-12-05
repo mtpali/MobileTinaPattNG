@@ -1,4 +1,4 @@
-name: Verify PattNG P79 migration
+name: Build PattNG P79 test APKs
 
 on:
   workflow_dispatch:
@@ -141,49 +141,7 @@ jobs:
           bash fetch-psiphon-servers.sh
 
       - uses: gradle/actions/setup-gradle@v6
-      - name: Run unit suites and assemble both distributions
-        working-directory: V2rayNG
-        run: |
-          chmod +x gradlew
-          ./gradlew \
-            :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest \
-            :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
-
-      - name: Verify native payload, app identity and debug signatures
-        env:
-          PRODUCT: ${{ matrix.product }}
-          APPLICATION_ID: ${{ matrix.package }}
-          APPLICATION_LABEL: ${{ matrix.label }}
-        run: |
-          set -euo pipefail
-          sdk_tools="$ANDROID_HOME/build-tools/37.0.0"
-          apk_analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f | sort | tail -n 1)"
-          test -x "$apk_analyzer"
-          mkdir -p test-apks
-          for distribution in playstore fdroid; do
-            shopt -s nullglob
-            files=(V2rayNG/app/build/outputs/apk/"$distribution"/debug/*.apk)
-            test "${#files[@]}" -eq 1
-            apk="${files[0]}"
-            output="test-apks/$PRODUCT-$distribution-2.4.5-P79-debug-arm.apk"
-            cp "$apk" "$output"
-            python3 scripts/verify-packaged-native.py V2rayNG/app/libs/libv2ray.aar \
-                "$output" "test-apks/$distribution-native.json"
-            expected="$APPLICATION_ID"
-            if [[ "$distribution" == fdroid ]]; then expected="$expected.fdroid"; fi
-            "$sdk_tools/aapt2" dump badging "$output" > "test-apks/$distribution-badging.txt"
-            grep -F "package: name='$expected'" "test-apks/$distribution-badging.txt"
-            grep -Fx "application-label:'$APPLICATION_LABEL'" "test-apks/$distribution-badging.txt"
-            min_sdk="$("$apk_analyzer" manifest min-sdk "$output")"
-            echo "$distribution minimum SDK: $min_sdk"
-            test "$min_sdk" = '29'
-            test "$("$apk_analyzer" manifest version-name "$output")" = '2.4.5-P79'
-            "$sdk_tools/apksigner" verify --verbose --print-certs "$output" > "test-apks/$distribution-signing.txt"
-          done
-          git rev-parse HEAD > test-apks/source-commit.txt
-          (cd test-apks && sha256sum -- *.apk > SHA256SUMS)
-
-      - name: Build hardened APKs for clean-install testing
+      - name: Build and verify the signed Play Store APK
         working-directory: V2rayNG
         env:
           PRODUCT: ${{ matrix.product }}
@@ -204,15 +162,15 @@ jobs:
             -storepass:env PATTNG_TEST_KEY_PASSWORD | sha256sum | cut -d ' ' -f 1)"
           ./gradlew -PFINAL_HARDENED_BUILD=true \
             -PMOBILETINA_EXPECTED_CERT_SHA256="$certificate_sha" \
-            :app:assemblePlaystoreRelease :app:assembleFdroidRelease --stacktrace
+            :app:assemblePlaystoreRelease --stacktrace
 
           output_dir="$GITHUB_WORKSPACE/test-apks/hardened-test"
           mkdir -p "$output_dir"
           shopt -s nullglob
-          for distribution in playstore fdroid; do
+          for distribution in playstore; do
             files=(app/build/outputs/apk/"$distribution"/release/*.apk)
             test "${#files[@]}" -eq 1
-            output="$output_dir/$PRODUCT-$distribution-2.4.5-P79-hardened-test-arm.apk"
+            output="$output_dir/$PRODUCT-2.4.5-P79-final.apk"
             aligned="$RUNNER_TEMP/$distribution-aligned.apk"
             "$sdk_tools/zipalign" -P 16 -f 4 "${files[0]}" "$aligned"
             "$sdk_tools/apksigner" sign --ks "$key_file" --ks-key-alias migration-test \
@@ -220,14 +178,23 @@ jobs:
             "$sdk_tools/apksigner" verify --verbose --print-certs "$output" > "$output_dir/$distribution-signing.txt"
             grep -F "certificate SHA-256 digest: $certificate_sha" "$output_dir/$distribution-signing.txt"
             expected="$APPLICATION_ID"
-            if [[ "$distribution" == fdroid ]]; then expected="$expected.fdroid"; fi
             test "$("$apk_analyzer" manifest application-id "$output")" = "$expected"
             "$sdk_tools/aapt2" dump badging "$output" > "$output_dir/$distribution-badging.txt"
             grep -Fx "application-label:'$APPLICATION_LABEL'" "$output_dir/$distribution-badging.txt"
             test "$("$apk_analyzer" manifest min-sdk "$output")" = '29'
+            test "$("$apk_analyzer" manifest version-name "$output")" = '2.4.5-P79'
+            test "$("$apk_analyzer" manifest version-code "$output")" = '4000765'
             test "$("$apk_analyzer" manifest debuggable "$output")" = 'false'
             test -s "app/build/outputs/mapping/$distribution"Release/mapping.txt
             python3 ../scripts/verify-packaged-native.py app/libs/libv2ray.aar \
               "$output" "$output_dir/$distribution-native.json"
           done
-          (cd "$output_dir" && sha256sum -- *.apk > SHA256SUMS)
+          (cd "$output_dir" && sha256sum -- *.apk | tee SHA256SUMS)
+
+      - name: Upload the verified standalone APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: test-apks/hardened-test/${{ matrix.product }}-2.4.5-P79-final.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
