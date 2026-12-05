@@ -1,4 +1,4 @@
-name: Build PattNG P79 test APKs
+name: Validate Auto VPN readiness and package P79 test APKs
 
 on:
   workflow_dispatch:
@@ -25,12 +25,12 @@ jobs:
             product: MobileTina
             label: فیلترشکن
             package: com.pattng.mobiletina
-            sha: fc70bfcca70314f1433ef395f4fc8a841cf6d5af
+            sha: f1f8d7efa74393139a1c0d437a5d14c1839ec604
           - edition: alimtp
             product: AliMTP
             label: VPN
             package: com.pattng.alimtp
-            sha: 02cea7c5d4e5bacf5c63740d4aa5d96f065ab675
+            sha: 440041912578a3653b7f058f19f700cda0cce824
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -162,7 +162,14 @@ jobs:
             -storepass:env PATTNG_TEST_KEY_PASSWORD | sha256sum | cut -d ' ' -f 1)"
           ./gradlew -PFINAL_HARDENED_BUILD=true \
             -PMOBILETINA_EXPECTED_CERT_SHA256="$certificate_sha" \
-            :app:assemblePlaystoreRelease --stacktrace
+            :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin \
+            :app:assemblePlaystoreDebug :app:assemblePlaystoreRelease --stacktrace
+
+          shopt -s nullglob
+          debug_apks=(app/build/outputs/apk/playstore/debug/*.apk)
+          test "${#debug_apks[@]}" -eq 1
+          "$sdk_tools/aapt2" dump resources "${debug_apks[0]}" > "$RUNNER_TEMP/p79-resources.txt"
+          grep -F 'drawable/ic_stat_vpn' "$RUNNER_TEMP/p79-resources.txt"
 
           output_dir="$GITHUB_WORKSPACE/test-apks/hardened-test"
           mkdir -p "$output_dir"
@@ -170,7 +177,7 @@ jobs:
           for distribution in playstore; do
             files=(app/build/outputs/apk/"$distribution"/release/*.apk)
             test "${#files[@]}" -eq 1
-            output="$output_dir/$PRODUCT-2.4.5-P79-final.apk"
+            output="$output_dir/$PRODUCT-2.4.5-P79-auto-icon.apk"
             aligned="$RUNNER_TEMP/$distribution-aligned.apk"
             "$sdk_tools/zipalign" -P 16 -f 4 "${files[0]}" "$aligned"
             "$sdk_tools/apksigner" sign --ks "$key_file" --ks-key-alias migration-test \
@@ -194,7 +201,7 @@ jobs:
       - name: Upload the verified standalone APK
         uses: actions/upload-artifact@v7
         with:
-          path: test-apks/hardened-test/${{ matrix.product }}-2.4.5-P79-final.apk
+          path: test-apks/hardened-test/${{ matrix.product }}-2.4.5-P79-auto-icon.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
