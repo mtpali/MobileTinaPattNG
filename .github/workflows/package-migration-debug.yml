@@ -1,9 +1,9 @@
-name: Package and validate migration APKs
+name: Verify PattNG P79 migration
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [codex/verify-p79-fc70bfc]
     paths: ['.github/workflows/package-migration-debug.yml']
 
 permissions:
@@ -25,12 +25,12 @@ jobs:
             product: MobileTina
             label: فیلترشکن
             package: com.pattng.mobiletina
-            sha: c311ad9ffd7327b0375cdbe1cd0abd41f490b909
+            sha: fc70bfcca70314f1433ef395f4fc8a841cf6d5af
           - edition: alimtp
             product: AliMTP
             label: VPN
             package: com.pattng.alimtp
-            sha: 6119db0897cf02bf2ce6002ca49ebe830f19056b
+            sha: 02cea7c5d4e5bacf5c63740d4aa5d96f065ab675
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -114,7 +114,7 @@ jobs:
           bash compile-hevtun.sh
           bash compile-aether.sh
           bash compile-pt.sh
-      - name: Build the Psiphon client with the P78 toolchain
+      - name: Build the Psiphon client with the pinned toolchain
         if: steps.native-cache.outputs.cache-hit != 'true'
         run: bash compile-psiphon.sh
       - uses: actions/cache/save@v5
@@ -165,7 +165,7 @@ jobs:
             files=(V2rayNG/app/build/outputs/apk/"$distribution"/debug/*.apk)
             test "${#files[@]}" -eq 1
             apk="${files[0]}"
-            output="test-apks/$PRODUCT-$distribution-2.4.4-P78-debug-arm.apk"
+            output="test-apks/$PRODUCT-$distribution-2.4.5-P79-debug-arm.apk"
             cp "$apk" "$output"
             python3 scripts/verify-packaged-native.py V2rayNG/app/libs/libv2ray.aar \
                 "$output" "test-apks/$distribution-native.json"
@@ -177,7 +177,7 @@ jobs:
             min_sdk="$("$apk_analyzer" manifest min-sdk "$output")"
             echo "$distribution minimum SDK: $min_sdk"
             test "$min_sdk" = '29'
-            test "$("$apk_analyzer" manifest version-name "$output")" = '2.4.4-P78'
+            test "$("$apk_analyzer" manifest version-name "$output")" = '2.4.5-P79'
             "$sdk_tools/apksigner" verify --verbose --print-certs "$output" > "test-apks/$distribution-signing.txt"
           done
           git rev-parse HEAD > test-apks/source-commit.txt
@@ -212,7 +212,7 @@ jobs:
           for distribution in playstore fdroid; do
             files=(app/build/outputs/apk/"$distribution"/release/*.apk)
             test "${#files[@]}" -eq 1
-            output="$output_dir/$PRODUCT-$distribution-2.4.4-P78-hardened-test-arm.apk"
+            output="$output_dir/$PRODUCT-$distribution-2.4.5-P79-hardened-test-arm.apk"
             aligned="$RUNNER_TEMP/$distribution-aligned.apk"
             "$sdk_tools/zipalign" -P 16 -f 4 "${files[0]}" "$aligned"
             "$sdk_tools/apksigner" sign --ks "$key_file" --ks-key-alias migration-test \
@@ -231,20 +231,3 @@ jobs:
               "$output" "$output_dir/$distribution-native.json"
           done
           (cd "$output_dir" && sha256sum -- *.apk > SHA256SUMS)
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.product }}-2.4.4-P78-ARM-APKs-${{ github.run_attempt }}
-          path: |
-            test-apks/
-            build/native-tests/
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload the standalone dual-ARM test APK
-        uses: actions/upload-artifact@v7
-        with:
-          path: test-apks/hardened-test/${{ matrix.product }}-playstore-2.4.4-P78-hardened-test-arm.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
