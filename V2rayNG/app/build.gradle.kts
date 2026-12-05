@@ -23,7 +23,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = 765
-        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.5-P79"
+        versionName = (project.findProperty("pattngVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.4.5-P80"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         val fatApkAbis = (properties["FAT_APK_ABIS"] as? String)?.split(';')
