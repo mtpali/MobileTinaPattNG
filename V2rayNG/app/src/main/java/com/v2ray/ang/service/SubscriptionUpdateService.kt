@@ -190,7 +190,7 @@ class SubscriptionUpdateService : Service() {
         }
 
         val sub = SubscriptionCache(subId, subItem)
-        // Whether the configs of the subscription or their test results changed, also by work that was then cancelled
+        // Refresh the UI after a successful fetch even when only subscription usage or expiry changed.
         var changed = false
         try {
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Updating ${subItem.remarks}")
@@ -201,7 +201,7 @@ class SubscriptionUpdateService : Service() {
             )
 
             if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)) {
-                changed = AngConfigManager.updateConfigViaSub(sub).configCount > 0
+                changed = AngConfigManager.updateConfigViaSub(sub).successCount > 0
             }
 
             if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
