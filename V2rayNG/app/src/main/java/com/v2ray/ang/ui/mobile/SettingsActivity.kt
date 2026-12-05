@@ -37,8 +37,6 @@ import com.v2ray.ang.ui.mobile.compose.SettingsListItem
 import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
-import com.v2ray.ang.util.LogUtil
-import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
 
 class SettingsActivity : BaseComponentActivity() {
