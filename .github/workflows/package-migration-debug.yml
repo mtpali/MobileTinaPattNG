@@ -1,4 +1,4 @@
-name: Validate Auto VPN readiness and package P79 test APKs
+name: Retry AliMTP Auto VPN and notification build
 
 on:
   workflow_dispatch:
@@ -21,11 +21,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - edition: mobiletina
-            product: MobileTina
-            label: فیلترشکن
-            package: com.pattng.mobiletina
-            sha: f1f8d7efa74393139a1c0d437a5d14c1839ec604
           - edition: alimtp
             product: AliMTP
             label: VPN
@@ -141,6 +136,22 @@ jobs:
           bash fetch-psiphon-servers.sh
 
       - uses: gradle/actions/setup-gradle@v6
+      - name: Resolve Gradle dependencies and test Auto VPN readiness
+        working-directory: V2rayNG
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew help --refresh-dependencies --stacktrace; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 10
+          done
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug --stacktrace
+          shopt -s nullglob
+          debug_apks=(app/build/outputs/apk/playstore/debug/*.apk)
+          test "${#debug_apks[@]}" -eq 1
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump resources "${debug_apks[0]}" > "$RUNNER_TEMP/p79-resources.txt"
+          grep -F 'drawable/ic_stat_vpn' "$RUNNER_TEMP/p79-resources.txt"
+
       - name: Build and verify the signed Play Store APK
         working-directory: V2rayNG
         env:
@@ -162,14 +173,7 @@ jobs:
             -storepass:env PATTNG_TEST_KEY_PASSWORD | sha256sum | cut -d ' ' -f 1)"
           ./gradlew -PFINAL_HARDENED_BUILD=true \
             -PMOBILETINA_EXPECTED_CERT_SHA256="$certificate_sha" \
-            :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin \
-            :app:assemblePlaystoreDebug :app:assemblePlaystoreRelease --stacktrace
-
-          shopt -s nullglob
-          debug_apks=(app/build/outputs/apk/playstore/debug/*.apk)
-          test "${#debug_apks[@]}" -eq 1
-          "$sdk_tools/aapt2" dump resources "${debug_apks[0]}" > "$RUNNER_TEMP/p79-resources.txt"
-          grep -F 'drawable/ic_stat_vpn' "$RUNNER_TEMP/p79-resources.txt"
+            :app:assemblePlaystoreRelease --stacktrace
 
           output_dir="$GITHUB_WORKSPACE/test-apks/hardened-test"
           mkdir -p "$output_dir"
