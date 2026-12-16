@@ -7,10 +7,11 @@ plugins {
     id("com.jaredsburrows.license")
 }
 
+val hardenedBuild = providers.gradleProperty("FINAL_HARDENED_BUILD").orNull.toBoolean()
+val expectedCertificate = providers.gradleProperty("MOBILETINA_EXPECTED_CERT_SHA256").orNull.orEmpty().lowercase()
+
 android {
     namespace = "com.v2ray.ang"
-    val hardenedBuild = providers.gradleProperty("FINAL_HARDENED_BUILD").orNull.toBoolean()
-    val expectedCertificate = providers.gradleProperty("MOBILETINA_EXPECTED_CERT_SHA256").orNull.orEmpty().lowercase()
     if (hardenedBuild) {
         require(expectedCertificate.matches(Regex("[0-9a-f]{64}"))) { "Set the expected signing certificate SHA-256 for hardened builds" }
     }
@@ -56,8 +57,6 @@ android {
             }
         }
 
-        buildConfigField("boolean", "MOBILETINA_HARDENED_BUILD", "false")
-        buildConfigField("String", "MOBILETINA_EXPECTED_CERT_SHA256", "\"\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -65,8 +64,6 @@ android {
         release {
             isMinifyEnabled = hardenedBuild
             isShrinkResources = hardenedBuild
-            buildConfigField("boolean", "MOBILETINA_HARDENED_BUILD", hardenedBuild.toString())
-            buildConfigField("String", "MOBILETINA_EXPECTED_CERT_SHA256", "\"$expectedCertificate\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -136,10 +133,12 @@ androidComponents {
     onVariants { variant ->
         val isFdroid = variant.productFlavors.any { it.first == "distribution" && it.second == "fdroid" }
         val distribution = if (isFdroid) "F-Droid" else "Play Store"
-        checkNotNull(variant.buildConfigFields) { "BuildConfig must be enabled for ${variant.name}" }.put(
-            "DISTRIBUTION",
-            BuildConfigField("String", "\"$distribution\"", null)
-        )
+        val fields = checkNotNull(variant.buildConfigFields) { "BuildConfig must be enabled for ${variant.name}" }
+        fields.put("DISTRIBUTION", BuildConfigField("String", "\"$distribution\"", null))
+        val release = variant.buildType == "release"
+        val certificate = if (release) expectedCertificate else ""
+        fields.put("MOBILETINA_HARDENED_BUILD", BuildConfigField("boolean", (release && hardenedBuild).toString(), null))
+        fields.put("MOBILETINA_EXPECTED_CERT_SHA256", BuildConfigField("String", "\"$certificate\"", null))
         val abiVersionCodes = mapOf(
             "armeabi-v7a" to 2, "arm64-v8a" to 1, "x86" to 4, "x86_64" to 3, "universal" to 0
         )
