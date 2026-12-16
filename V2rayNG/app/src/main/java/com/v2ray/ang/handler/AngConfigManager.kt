@@ -331,7 +331,7 @@ object AngConfigManager {
      * Commits parsed profiles before removing the profiles they replace.
      *
      * @param configs The parsed profiles to save.
-     * @param subid The subscription ID.
+     * @param subid The subscription ID; blank for an import of no subscription, which replaces nothing.
      * @param append Whether to append to the existing server list.
      */
     private fun commitProfiles(
@@ -356,7 +356,7 @@ object AngConfigManager {
                 return@withDataGeneration false
             }
             MmkvManager.saveServerProfiles(
-                keyToProfile, rawConfigs, subid, append, preserveUnchanged = expectedSubscriptionUrl != null,
+                keyToProfile, rawConfigs, subid, append || subid.isBlank(), preserveUnchanged = expectedSubscriptionUrl != null,
             )
             if (onMarkerSaved != null && configs.any { it.profile.isSubscriptionRetirementMarker() }) onMarkerSaved()
             true
