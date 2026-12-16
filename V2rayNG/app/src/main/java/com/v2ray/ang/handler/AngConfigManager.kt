@@ -281,7 +281,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseBatchConfig(
+    internal fun parseBatchConfig(
         servers: String?, subid: String, append: Boolean, generation: Long, expectedSubscriptionUrl: String? = null,
         onMarkerSaved: (() -> Unit)? = null,
     ): Int {
