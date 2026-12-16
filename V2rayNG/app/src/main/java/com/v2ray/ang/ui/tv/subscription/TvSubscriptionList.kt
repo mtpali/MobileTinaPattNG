@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.ui.tv.compose.DpadReorderItem
 import com.v2ray.ang.ui.tv.compose.TvActionDialog
@@ -85,7 +86,10 @@ internal fun TvSubscriptionList(
     val targets = rememberDpadFocusTargets(ids) { linkedControls.associateWith { FocusRequester() } }
     val rowTargets = remember(groups, targets) {
         groups.associate { (id, group) ->
-            val controls = if (group.url.isBlank()) localControls else linkedControls
+            val available = if (group.url.isBlank()) localControls else linkedControls
+            val controls = if (ProfileActionPolicy.allows(group)) available else available - setOf(
+                SubscriptionControl.Edit, SubscriptionControl.Share, SubscriptionControl.Delete
+            )
             id to controls.associateWith(targets.getValue(id)::getValue)
         }
     }
@@ -93,7 +97,7 @@ internal fun TvSubscriptionList(
     val focusRows = remember(ids, rowTargets) { ids.map { rowTargets.getValue(it).values.toList() } }
     val requestRow = rememberLazyDpadFocus(focusRows) { list.scrollToItem(it) }
     fun targetFor(id: String?, control: SubscriptionControl) = rowTargets[id]?.let {
-        it[control] ?: it[SubscriptionControl.Edit]
+        it[control] ?: it[SubscriptionControl.Edit] ?: it[SubscriptionControl.Group]
     }
     val reorder = rememberSyncedDpadReorderState(ids) { key, index ->
         list.keepDpadReorderItemVisible(key, index)
@@ -126,6 +130,7 @@ internal fun TvSubscriptionList(
         dialog = control
     }
     fun edit(control: SubscriptionControl, id: String? = null) {
+        if (id != null && groups.none { it.guid == id && ProfileActionPolicy.allows(it.subscription) }) return
         editorNeighbor = id?.let { focusAfterRemoval(ids, it) }
         rememberOrigin(control, id)
         onOpenEditor(id)
@@ -197,7 +202,7 @@ internal fun TvSubscriptionList(
     }
 
     val dismiss = { dialog = null }
-    val selected = groups.find { it.guid == focusedId }
+    val selected = groups.find { it.guid == focusedId && ProfileActionPolicy.allows(it.subscription) }
     if (ready) {
         when (dialog) {
             SubscriptionControl.UpdateMore -> {
@@ -208,8 +213,8 @@ internal fun TvSubscriptionList(
                 TvActionDialog(SubscriptionShare.entries, { stringResource(it.label) }, onSelected = { action ->
                     dismiss()
                     when (action) {
-                        SubscriptionShare.QRCode -> subscriptions.shareQRCode(selected.subscription.url)
-                        SubscriptionShare.Clipboard -> subscriptions.shareClipboard(selected.subscription.url)
+                        SubscriptionShare.QRCode -> subscriptions.shareQRCode(selected.guid)
+                        SubscriptionShare.Clipboard -> subscriptions.shareClipboard(selected.guid)
                     }
                 }, onDismiss = dismiss)
             } else LaunchedEffect(Unit) { dismiss() }

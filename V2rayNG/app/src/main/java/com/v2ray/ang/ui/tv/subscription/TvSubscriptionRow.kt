@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.ui.tv.compose.DpadReorderItem
@@ -42,6 +43,9 @@ internal fun TvSubscriptionRow(
     onEdit: (SubscriptionControl) -> Unit, onRefresh: () -> Unit, onShare: () -> Unit,
     onDelete: () -> Unit, onEnable: (Boolean) -> Unit
 ) {
+    val title = if (ProfileActionPolicy.restricted(group.remarks)) {
+        stringResource(R.string.title_sub_setting)
+    } else group.remarks
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().tvListRowDecoration(focused, movement.state.isMoving(movement.key)).padding(end = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -50,11 +54,11 @@ internal fun TvSubscriptionRow(
                 when (control) {
                     SubscriptionControl.Group -> Box(Modifier.weight(1f).heightIn(min = 56.dp).then(modifier)
                         .onFocusChanged { focused = it.isFocused }
-                        .semantics(mergeDescendants = true) { contentDescription = group.remarks }
+                        .semantics(mergeDescendants = true) { contentDescription = title }
                         .dpadLongPressToMove(movement, onClick = { onEdit(control) }).padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Column(Modifier.align(Alignment.CenterStart).clearAndSetSemantics {}) {
-                            Text(group.remarks, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (group.url.isNotBlank()) {
+                            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (SubscriptionControl.Share in controls && group.url.isNotBlank()) {
                                 Text(group.url, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
