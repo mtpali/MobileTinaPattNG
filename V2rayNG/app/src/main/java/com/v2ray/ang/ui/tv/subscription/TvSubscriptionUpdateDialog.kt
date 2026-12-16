@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.tv.compose.TvDialogButton
@@ -111,7 +112,13 @@ internal fun TvSubscriptionUpdateDialog(
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.title_sub_update_more)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             for ((id, subscription) in subscriptions) key(id) {
-                choice(id, subscription.remarks.ifEmpty { subscription.url }, checked = id in ids) {
+                val title = when {
+                    ProfileActionPolicy.restricted(subscription.remarks) -> stringResource(R.string.title_sub_setting)
+                    subscription.remarks.isNotBlank() -> subscription.remarks
+                    ProfileActionPolicy.allows(subscription) -> subscription.url
+                    else -> stringResource(R.string.title_sub_setting)
+                }
+                choice(id, title, checked = id in ids) {
                     selectedIds = if (it) ids + id else ids - id
                 }
             }

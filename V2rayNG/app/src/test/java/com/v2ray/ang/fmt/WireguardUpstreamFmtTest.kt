@@ -60,10 +60,10 @@ class WireguardUpstreamFmtTest {
         assertEquals("conf-public-key", profile.publicKey)
         assertEquals("wg.example.com", profile.server)
         assertEquals("51820", profile.serverPort)
-        assertEquals("10.0.0.3/32, 2001:db8::3/128", profile.localAddress)
+        assertEquals("10.0.0.3/32\n2001:db8::3/128", profile.localAddress)
         assertEquals("1.1.1.1, 8.8.8.8", profile.remoteDNS)
         assertEquals(1360, profile.mtu)
-        assertEquals("0,0,0", profile.reserved)
+        assertNull(profile.reserved) // Zero is omitted to preserve AWG signature bytes.
     }
 
     @Test
@@ -76,7 +76,7 @@ class WireguardUpstreamFmtTest {
             localAddress = "10.0.0.5/32"
             remoteDNS = "1.1.1.1"
             mtu = 1420
-            reserved = "0,0,0"
+            reserved = "1,2,3"
             remarks = "Wireguard RoundTrip"
         }
 
