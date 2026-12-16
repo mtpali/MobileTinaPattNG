@@ -21,11 +21,11 @@ core_module="github.com/xtls/xray-core"
 # Resolve the wrapper's actual replacement, not the official upstream requirement.
 read -r core_source_module core_version < <(
     cd "$android_lib"
-    GOWORK=off go mod edit -json | python3 -c 'import json,sys; j=json.load(sys.stdin); r=[x["New"] for x in j.get("Replace",[]) if x["Old"]["Path"]=="github.com/xtls/xray-core"]; assert len(r)==1 and r[0]["Path"]=="github.com/patterniha/xray-core" and r[0]["Version"]=="v0.0.0-20261201165146-15494e07126f"; print(r[0]["Path"],r[0]["Version"])'
+    GOWORK=off go mod edit -json | python3 -c 'import json,sys; j=json.load(sys.stdin); r=[x["New"] for x in j.get("Replace",[]) if x["Old"]["Path"]=="github.com/xtls/xray-core"]; assert len(r)==1 and r[0]["Path"]=="github.com/patterniha/xray-core" and r[0]["Version"]=="v0.0.0-20261214080148-be084ade21cd"; print(r[0]["Path"],r[0]["Version"])'
 )
 [[ "$core_source_module" == "github.com/patterniha/xray-core" ]]
-[[ "$core_version" == "v0.0.0-20261201165146-15494e07126f" ]]
-test "$(git -C "$android_lib" rev-parse HEAD)" = "a746c541507207d83c06f1b3215fba017bb52e7e"
+[[ "$core_version" == "v0.0.0-20261214080148-be084ade21cd" ]]
+test "$(git -C "$android_lib" rev-parse HEAD)" = "ca3a0d624f3c2080f82af52d70cf58490557e754"
 task_dir="$(mktemp -d)"
 patched_core="$task_dir/xray-core"
 wrapper="$task_dir/AndroidLibXrayLite"

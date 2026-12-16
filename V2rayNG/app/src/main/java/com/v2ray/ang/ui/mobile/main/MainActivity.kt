@@ -130,7 +130,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             val pending = smartPermissionPending
             smartPermissionPending = false
             if (pending && it.resultCode == RESULT_OK && VpnService.prepare(this) == null) {
-                LauncherManager.startSmartService(this)
+                dispatchSmartStart()
             }
         }
 
@@ -273,6 +273,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleImportIntent(intent)
     }
 
@@ -440,14 +441,25 @@ open class MainActivity : HelperBaseComponentActivity() {
             cancelSmartConnect()
             return
         }
-        unlessSmartConnectWasCancelled {
-            val permission = if (SettingsManager.isVpnMode()) VpnService.prepare(this) else null
-            if (permission == null) {
-                LauncherManager.startSmartService(this)
-            } else {
-                smartPermissionPending = true
-                requestSmartVpnPermission.launch(permission)
-            }
+        // Only cancel a selection the daemon has announced. An idle tap can go straight
+        // to the idempotent START command without waiting for an ordered broadcast.
+        if (mainViewModel.uiState.value.status is MainStatus.Connecting) {
+            cancelSmartConnect()
+            return
+        }
+        connectionActionGeneration++
+        val permission = if (SettingsManager.isVpnMode()) VpnService.prepare(this) else null
+        if (permission == null) {
+            dispatchSmartStart()
+        } else {
+            smartPermissionPending = true
+            requestSmartVpnPermission.launch(permission)
+        }
+    }
+
+    private fun dispatchSmartStart() {
+        if (!LauncherManager.startSmartService(this)) {
+            mainViewModel.updateSmartConnect(false, failed = true)
         }
     }
 
