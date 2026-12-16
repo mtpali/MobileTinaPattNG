@@ -25,12 +25,12 @@ jobs:
             product: MobileTina
             label: فیلترشکن
             package: com.pattng.mobiletina
-            sha: 94d34412ba5e9ff97db0aab19a03c65e49870f54
+            sha: 632fc3eac7f82c51e273353d82582047ffbf6090
           - edition: alimtp
             product: AliMTP
             label: VPN
             package: com.pattng.alimtp
-            sha: 08b5fcc655b985c55113175548bd85e82309220f
+            sha: df6ad9c9cae9e987f2e2fc7631afa2ba08ec85ec
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
