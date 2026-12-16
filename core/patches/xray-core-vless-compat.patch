@@ -18,27 +18,26 @@
 +	if err := validateOutboundTransportSecurity(rawConfig, senderSettings); err != nil {
 +		return nil, err
 +	}
-diff --git a/infra/conf/vless.go b/infra/conf/vless.go
 --- a/infra/conf/vless.go
 +++ b/infra/conf/vless.go
-@@ -258,0 +259,6 @@
-+type legacyVLessOutboundVnext struct {
-+	Address *Address          `json:"address"`
-+	Port    uint16            `json:"port"`
-+	Users   []json.RawMessage `json:"users"`
-+}
-+
-@@ -271,0 +278,2 @@
-+
-+	Vnext []legacyVLessOutboundVnext `json:"vnext"`
-@@ -275,0 +284,32 @@
-+
-+	if c.Address == nil && c.Vnext != nil {
-+		if len(c.Vnext) != 1 {
+@@ -242,3 +242,39 @@
+-	if c.LegacyVnext != nil {
+-		return nil, errors.PrintRemovedFeatureError(`VLESS outbound "settings.vnext"`, `flat "settings" ("address", "port", ... directly in "settings")`)
+-	}
++	if c.Address.Address == nil && c.LegacyVnext != nil {
++		var endpoints []struct {
++			Address Address           `json:"address"`
++			Port    uint16            `json:"port"`
++			Users   []json.RawMessage `json:"users"`
++		}
++		if err := json.Unmarshal(c.LegacyVnext, &endpoints); err != nil {
++			return nil, errors.New("invalid VLESS vnext").Base(err)
++		}
++		if len(endpoints) != 1 {
 +			return nil, errors.New(`VLESS settings: "vnext" should have one and only one member`)
 +		}
-+		endpoint := c.Vnext[0]
-+		if endpoint.Address == nil {
++		endpoint := endpoints[0]
++		if endpoint.Address.Address == nil {
 +			return nil, errors.New(`VLESS vnext: "address" is not set`)
 +		}
 +		if len(endpoint.Users) != 1 {
