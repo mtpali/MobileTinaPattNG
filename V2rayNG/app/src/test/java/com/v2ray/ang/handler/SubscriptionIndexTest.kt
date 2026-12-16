@@ -919,14 +919,14 @@ class SubscriptionIndexTest {
     }
 
     /** Imports [LINK] as [subscriptionId]'s, its profiles to replace those listed, the payloads it stores kept in [profileValues]. */
-    private fun importReplacing(subscriptionId: String): Pair<Int, Int> {
+    private fun importReplacing(subscriptionId: String): Int {
         whenever(profiles.encode(any<String>(), any<String>())).thenAnswer {
             profileValues[it.getArgument(0)] = it.getArgument(1)
             true
         }
         return mockStatic(Log::class.java).use {
             mockStatic(TextUtils::class.java).use {
-                AngConfigManager.importBatchConfig(LINK, subscriptionId, append = false)
+                AngConfigManager.parseBatchConfig(LINK, subscriptionId, append = false, generation = MmkvManager.dataWriteGeneration())
             }
         }
     }
@@ -940,7 +940,7 @@ class SubscriptionIndexTest {
         stored("p1", "")
         stored("p2", "")
 
-        assertEquals(1 to 0, importReplacing(""))
+        assertEquals(1, importReplacing(""))
 
         val imported = profileValues.keys.single { it !in setOf("p1", "p2") }
         assertEquals("""["$imported","p1","p2"]""", mainValues[group])
@@ -955,7 +955,7 @@ class SubscriptionIndexTest {
         stored("p1", "a")
         stored("p2", "a")
 
-        assertEquals(1 to 0, importReplacing("a"))
+        assertEquals(1, importReplacing("a"))
 
         val imported = profileValues.keys.single { it !in setOf("p1", "p2") }
         assertEquals("""["$imported"]""", mainValues["SUB_SERVERS_a"])
