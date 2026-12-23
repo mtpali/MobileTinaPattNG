@@ -17,7 +17,6 @@ import com.v2ray.ang.core.SmartConnectRunner
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
-import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.helper.MessageHelper
@@ -42,6 +41,7 @@ internal class SmartConnectServiceDelegate(private val service: Service) {
     private val attempt = SmartConnectHandoff()
     private var selectionJob: Job? = null
     private var probeId: String? = null
+    private var probeFinished = false
     private var acknowledgedBatch: Long? = null
     private val probeResults = mutableMapOf<String, Long>()
     private var stop: () -> Unit = {}
@@ -147,23 +147,22 @@ internal class SmartConnectServiceDelegate(private val service: Service) {
             servers.filterNot { MmkvManager.decodeServerConfig(it)?.isSubscriptionRetirementMarker() == true }
         }
 
-        override suspend fun hasAetherProfile(servers: List<String>) = withContext(Dispatchers.IO) {
-            servers.any { MmkvManager.decodeServerConfig(it)?.configType == EConfigType.AETHER }
-        }
-        override fun startProbe(batchId: Long, servers: List<String>) {
+        override fun probeEnded() = probeFinished
+        override fun startProbe(batchId: Long, servers: List<String>, retry: Boolean) {
             val requestId = UUID.randomUUID().toString()
+            probeFinished = false
             probeId = requestId
             acknowledgedBatch = null
             probeResults.clear()
             MessageHelper.sendMsg2TestService(
                 service,
-                TestServiceMessage(AppConfig.MSG_MEASURE_CONFIG_START, serverGuids = servers, smartBatchId = batchId),
+                TestServiceMessage(AppConfig.MSG_MEASURE_CONFIG_START, serverGuids = servers, smartBatchId = batchId, smartRetry = retry),
                 requestId,
             )
         }
 
         override fun probeStarted(batchId: Long) = acknowledgedBatch == batchId
-        override suspend fun results(servers: List<String>) = probeResults.toMap()
+        override fun results() = probeResults
         override fun cancelProbe() = cancelOwnedProbe()
 
         override suspend fun startSelected(guid: String) {
@@ -190,6 +189,7 @@ internal class SmartConnectServiceDelegate(private val service: Service) {
         val requestId = probeId ?: return
         if (intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) != requestId) return
         when (intent.getIntExtra("key", 0)) {
+            AppConfig.MSG_MEASURE_CONFIG_CANCEL, AppConfig.MSG_MEASURE_CONFIG_FINISH -> probeFinished = true
             AppConfig.MSG_MEASURE_CONFIG_NOTIFY -> {
                 val text = intent.getStringExtra("content").orEmpty()
                 if (text.startsWith(TestServiceMessage.SMART_BATCH_STARTED_PREFIX)) {
@@ -197,10 +197,9 @@ internal class SmartConnectServiceDelegate(private val service: Service) {
                 }
             }
             AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> {
-                if (acknowledgedBatch != null) {
-                    intent.serializable<RealPingResult>("content")?.let { result ->
-                        probeResults[result.guid] = result.delayMillis
-                    }
+                // The request ID matched. The runner still requires this batch's acknowledgement.
+                intent.serializable<RealPingResult>("content")?.let { result ->
+                    probeResults[result.guid] = result.delayMillis
                 }
             }
         }

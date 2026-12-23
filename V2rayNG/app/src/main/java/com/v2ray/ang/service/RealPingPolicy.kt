@@ -5,6 +5,8 @@ internal object RealPingPolicy {
     fun concurrency(requested: Int, lowRam: Boolean, sdk: Int): Int =
         requested.coerceIn(1, if (lowRam || sdk <= 28) 4 else 32)
 
+    fun autoWorkers(requested: Int, count: Int): Int = minOf(requested, 8, count)
+
     fun measureWithFallback(
         primary: String,
         secondary: String,

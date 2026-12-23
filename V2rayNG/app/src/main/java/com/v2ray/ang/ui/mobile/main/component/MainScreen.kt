@@ -78,7 +78,9 @@ fun MainScreen(
         mainViewModel.serversForGroup(uiState.selectedGroupId)
     }
     val currentServers by currentServerFlow.collectAsStateWithLifecycle()
-    val selectedFromGroup = currentServers.firstOrNull { it.guid == selectedGuid }
+    val selectedFromGroup = remember(currentServers, selectedGuid) {
+        selectedGuid?.let { guid -> currentServers.firstOrNull { it.guid == guid } }
+    }
     val savedSelection by produceState<ServersCache?>(
         initialValue = null, selectedGuid, selectedFromGroup == null, uiState.isTesting
     ) {
@@ -306,7 +308,10 @@ fun MainScreen(
                     ProductAutoConnection(
                         isRunning = isRunning,
                         isConnecting = connecting,
-                        connectingMessage = connectingStatus?.message?.takeIf { isRunning && it.isNotBlank() },
+                        connectingMessage = when {
+                            connectingStatus?.message == stringResource(R.string.action_smart_connect) && !isRunning -> stringResource(R.string.product_ping_testing)
+                            else -> connectingStatus?.message?.takeIf { isRunning && it.isNotBlank() }
+                        },
                         hasFailed = uiState.connectionFailed,
                         subscriptionEnded = expiredProfileSelected,
                         selectedServerName = selectedServerName,
