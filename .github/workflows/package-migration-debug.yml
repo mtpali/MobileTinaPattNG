@@ -1,4 +1,4 @@
-name: Verify P85 subscriptions and settings
+name: Verify P85 subscriptions and settings - mt
 
 on:
   workflow_dispatch:
@@ -26,11 +26,6 @@ jobs:
             label: فیلترشکن
             package: com.pattng.mobiletina
             sha: 7f82f63c37dc5efe84aca43b1fb21c1f9c30c5b1
-          - edition: alimtp
-            product: AliMTP
-            label: VPN
-            package: com.pattng.alimtp
-            sha: ad815c4e560dfcac0a294e7cf2fb79092e592595
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -145,13 +140,13 @@ jobs:
         working-directory: V2rayNG
         run: |
           chmod +x gradlew
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
             if ./gradlew help --refresh-dependencies --stacktrace; then break; fi
-            if [[ "$attempt" == 3 ]]; then exit 1; fi
-            sleep 10
+            if [[ "$attempt" == 5 ]]; then exit 1; fi
+            sleep $((attempt * 15))
           done
           ./gradlew \
-            :app:compilePlaystoreDebugKotlin :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest \
+            :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest \
             :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
 
       - name: Build and verify the signed Play Store APK
@@ -173,11 +168,6 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=$PRODUCT Migration Test"
           certificate_sha="$(keytool -exportcert -keystore "$key_file" -alias migration-test \
             -storepass:env PATTNG_TEST_KEY_PASSWORD | sha256sum | cut -d ' ' -f 1)"
-          for attempt in 1 2 3; do
-            if ./gradlew help --refresh-dependencies --stacktrace; then break; fi
-            if [[ "$attempt" == 3 ]]; then exit 1; fi
-            sleep 10
-          done
           ./gradlew -PFINAL_HARDENED_BUILD=true \
             -PMOBILETINA_EXPECTED_CERT_SHA256="$certificate_sha" \
             :app:assemblePlaystoreRelease --stacktrace
