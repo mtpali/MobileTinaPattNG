@@ -184,6 +184,10 @@
     <string name="menu_item_add_file">Add files</string>
     <string name="menu_item_add_url">Add URL</string>
     <string name="menu_item_scan_qrcode">Scan QR code</string>
+    <string name="action_start_scan">Start scan</string>
+    <string name="action_stop_scan">Stop scan</string>
+    <string name="action_torch">Torch</string>
+    <string name="action_select_image">Select image</string>
     <string name="title_url" translatable="false">URL</string>
     <string name="menu_item_download_file">Download files</string>
     <string name="title_user_asset_add_url">Add asset URL</string>
@@ -371,6 +375,7 @@
     <string name="title_logcat" translatable="false">Logcat</string>
     <string name="logcat_copy">Copy</string>
     <string name="logcat_clear">Clear</string>
+    <string name="logcat_update">Update</string>
     <string name="logcat_share">Share log</string>
     <string name="title_service_restart">Restart service</string>
     <string name="title_del_all_config">Delete configs</string>
@@ -703,7 +708,7 @@
     <string name="aether_lab_ech_domain">ECH domain</string>
     <string name="aether_invalid_ech_dns">The ECH DNS must be udp://IP, tcp://IP or the https:// address of a DNS-over-HTTPS server</string>
     <string name="aether_invalid_ech_domain">The ECH domain must be a domain name, such as cloudflare-ech.com</string>
-    <string name="aether_invalid_masque_sni">The MASQUE SNI must be a domain name such as www.chess.com, a comma-separated list of them, or auto</string>
+    <string name="aether_invalid_masque_sni">The MASQUE SNI must be a domain name such as chatgpt.com, a comma-separated list of them, or auto</string>
     <string name="aether_lab_dns">DNS inside the tunnel</string>
     <string name="aether_hint_dns">Comma-separated; leave blank for 1.1.1.1 and 1.0.0.1</string>
     <string name="aether_invalid_dns">Write resolver addresses such as 1.1.1.1 or 10.0.0.1:5353, separated by commas</string>
