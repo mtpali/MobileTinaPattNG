@@ -1,0 +1,189 @@
+name: Verify PattNG P85 and Auto controls
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/verify-p85]
+    paths: ['.github/workflows/package-migration-debug.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migration-apks-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: mobiletina
+            product: MobileTina
+            label: فیلترشکن
+            package: com.pattng.mobiletina
+            sha: 966e4206cf07818c6268f26cf78770425622ac73
+          - edition: alimtp
+            product: AliMTP
+            label: VPN
+            package: com.pattng.alimtp
+            sha: 7d5ad692e809f0c5171e213ef4d6d6c228a0d223
+    env:
+      PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          cmdline-tools-version: '14742923'
+          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+      - name: Install pinned NDK
+        run: |
+          sdkmanager --install 'ndk;30.0.16248370'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Fingerprint native inputs
+        id: native-inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          inputs="$({
+            git ls-tree HEAD AndroidLibXrayLite aether hev-socks5-tunnel
+            sha256sum compile-*.sh scripts/build-amnezia-libv2ray.sh scripts/verify-*.py
+            git ls-tree -r HEAD core
+            rustc --version --verbose
+            go version
+            printf '%s\n' "$NDK_HOME" "$PATTNG_BUILD_ABIS" "${ImageVersion:-unknown}"
+          })"
+          fingerprint="$(printf '%s\n' "$inputs" | sha256sum | cut -d ' ' -f 1)"
+          # Reuse Aether, HEV, Xray and lyrebird from a matching cache made before the Psiphon toolchain pin.
+          compatible="$(printf '%s\n' "$inputs" | sed -E 's/^[[:xdigit:]]{64}  compile-psiphon.sh$/372a3a4522f8ebaf926680342ce6f8c1a7cc7f5ab36d8d16ae4acfc3fb8220c7  compile-psiphon.sh/' | sha256sum | cut -d ' ' -f 1)"
+          echo "hash=$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "compatible-hash=$compatible" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v5
+        id: native-cache
+        with:
+          key: pattng-migration-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-inputs.outputs.hash }}
+          restore-keys: |
+            pattng-migration-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-inputs.outputs.compatible-hash }}
+          path: |
+            V2rayNG/app/libs/libv2ray.aar
+            build/native-tests/
+            libs/
+            libs-aether/
+            libs-psiphon/
+            libs-pt/
+
+      - name: Build and verify the patched Xray AAR
+        if: steps.native-cache.outputs.cache-matched-key == ''
+        run: |
+          set -euo pipefail
+          mobile_version="$(awk '$1 == "golang.org/x/mobile" {print $2; exit}' AndroidLibXrayLite/go.mod)"
+          test -n "$mobile_version"
+          go install "golang.org/x/mobile/cmd/gomobile@$mobile_version"
+          go install "golang.org/x/mobile/cmd/gobind@$mobile_version"
+          gomobile init
+          bash scripts/build-amnezia-libv2ray.sh V2rayNG/app/libs/libv2ray.aar
+          python3 scripts/verify-vless-compat.py verify V2rayNG/app/libs/libv2ray.aar
+      - name: Build HEV, Aether and lyrebird
+        if: steps.native-cache.outputs.cache-matched-key == ''
+        run: |
+          set -euo pipefail
+          bash compile-hevtun.sh
+          bash compile-aether.sh
+          bash compile-pt.sh
+      - name: Build the Psiphon client with the pinned toolchain
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        run: bash compile-psiphon.sh
+      - uses: actions/cache/save@v5
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        with:
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+          path: |
+            V2rayNG/app/libs/libv2ray.aar
+            build/native-tests/
+            libs/
+            libs-aether/
+            libs-psiphon/
+            libs-pt/
+      - name: Stage and verify the native libraries
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-vless-compat.py verify V2rayNG/app/libs/libv2ray.aar
+          for directory in libs libs-aether libs-psiphon libs-pt; do
+            cp -r "$directory/." V2rayNG/app/libs/
+          done
+      - name: Stage network assets
+        run: |
+          bash scripts/prepare-geo-assets.sh
+          bash fetch-psiphon-servers.sh
+
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Run unit suites and assemble both distributions
+        working-directory: V2rayNG
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew help --refresh-dependencies --stacktrace; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 10
+          done
+          ./gradlew \
+            :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest \
+            :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
+
+      - name: Verify native payload, app identity and debug signatures
+        env:
+          PRODUCT: ${{ matrix.product }}
+          APPLICATION_ID: ${{ matrix.package }}
+          APPLICATION_LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          sdk_tools="$ANDROID_HOME/build-tools/37.0.0"
+          apk_analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f | sort | tail -n 1)"
+          test -x "$apk_analyzer"
+          mkdir -p test-apks
+          for distribution in playstore fdroid; do
+            shopt -s nullglob
+            files=(V2rayNG/app/build/outputs/apk/"$distribution"/debug/*.apk)
+            test "${#files[@]}" -eq 1
+            apk="${files[0]}"
+            output="test-apks/$PRODUCT-$distribution-2.4.7-P85-debug-arm.apk"
+            cp "$apk" "$output"
+            python3 scripts/verify-packaged-native.py V2rayNG/app/libs/libv2ray.aar \
+                "$output" "test-apks/$distribution-native.json"
+            expected="$APPLICATION_ID"
+            if [[ "$distribution" == fdroid ]]; then expected="$expected.fdroid"; fi
+            "$sdk_tools/aapt2" dump badging "$output" > "test-apks/$distribution-badging.txt"
+            grep -F "package: name='$expected'" "test-apks/$distribution-badging.txt"
+            grep -Fx "application-label:'$APPLICATION_LABEL'" "test-apks/$distribution-badging.txt"
+            min_sdk="$("$apk_analyzer" manifest min-sdk "$output")"
+            echo "$distribution minimum SDK: $min_sdk"
+            test "$min_sdk" = '29'
+            test "$("$apk_analyzer" manifest version-name "$output")" = '2.4.7-P85'
+            "$sdk_tools/apksigner" verify --verbose --print-certs "$output" > "test-apks/$distribution-signing.txt"
+          done
+          git rev-parse HEAD > test-apks/source-commit.txt
+          (cd test-apks && sha256sum -- *.apk > SHA256SUMS)
