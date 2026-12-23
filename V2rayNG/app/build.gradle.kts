@@ -29,8 +29,8 @@ android {
         applicationId = "com.pattng.mobiletina"
         minSdk = 29
         targetSdk = 37
-        versionCode = 766
-        versionName = providers.gradleProperty("pattngVersion").orNull?.takeIf { it.isNotBlank() } ?: "2.4.6-P83"
+        versionCode = 767
+        versionName = providers.gradleProperty("pattngVersion").orNull?.takeIf { it.isNotBlank() } ?: "2.4.7-P85"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         val fatApkAbis = providers.gradleProperty("FAT_APK_ABIS").orNull?.split(';')

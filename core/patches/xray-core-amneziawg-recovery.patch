@@ -1,16 +1,8 @@
 --- a/proxy/wireguard/client.go
 +++ b/proxy/wireguard/client.go
-@@ -33,6 +33,7 @@
- 
- type Handler struct {
- 	p *policy.Instance
+@@ -34,0 +35,1 @@
 +	conf *DeviceConfig
- 
- 	canup *atomic.Bool
- 	tnet  *Net
-@@ -141,6 +142,11 @@
- 	bind.ctx = context.Background()
- 	bind.resolveFunc = MakeResolveLocal(d, streamSettings)
+@@ -125,4 +126,9 @@
  	bind.listenFunc = func(ctx context.Context) (net.PacketConn, error) {
 +		if conf.AmneziaConfig != "" {
 +			var cancel context.CancelFunc
@@ -20,7 +12,7 @@
  		dest, err := net.ParseDestination("udp:" + conf.Peers[0].Endpoint)
  		if err != nil {
  			return nil, err
-@@ -194,13 +200,14 @@
+@@ -160,14 +166,15 @@
  		for _, ip := range peer.AllowedIps {
  			cfg.WriteString("allowed_ip=" + ip + "\n")
  		}
@@ -32,7 +24,8 @@
  	}
  
  	return &Handler{
- 		p: p,
+ 		ctx: ctx,
+ 		p:   instance.Policy,
 +		conf: conf,
  
  		canup: blockup.canup,
