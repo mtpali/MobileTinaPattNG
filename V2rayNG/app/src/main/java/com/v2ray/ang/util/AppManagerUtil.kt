@@ -3,9 +3,10 @@ package com.v2ray.ang.util
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.util.LruCache
-import kotlinx.coroutines.ensureActive
 import com.v2ray.ang.dto.AppInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 object AppManagerUtil {
@@ -23,7 +24,7 @@ object AppManagerUtil {
         val locales = context.resources.configuration.locales.toLanguageTags()
         val apps = ArrayList<AppInfo>(packages.size)
         suspend fun addPackage(pkg: android.content.pm.PackageInfo) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            currentCoroutineContext().ensureActive()
             val info = pkg.applicationInfo ?: return
             val key = LabelKey(pkg.packageName, pkg.lastUpdateTime, locales)
             val name = labels.get(key) ?: try {
