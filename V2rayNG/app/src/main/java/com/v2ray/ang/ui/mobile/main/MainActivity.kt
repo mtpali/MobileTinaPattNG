@@ -453,27 +453,23 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.updateSmartConnect(true)
         val job = lifecycleScope.launch(start = CoroutineStart.LAZY) {
             try {
+                mainViewModel.awaitSmartProfiles()
                 val group = mainViewModel.uiState.value.selectedGroupId
                 val runtime = object : SmartConnectRunner.Runtime {
                     private var activeBatch = 0L
-                    override suspend fun servers(): List<String> {
-                        mainViewModel.awaitInitialProfilePage()
-                        return mainViewModel.smartServerGuids()
-                    }
-                    override suspend fun hasAetherProfile(servers: List<String>) = withContext(Dispatchers.IO) {
-                        servers.any { MmkvManager.decodeServerConfig(it)?.configType == EConfigType.AETHER }
-                    }
-                    override fun startProbe(batchId: Long, servers: List<String>) {
+                    override suspend fun servers() = mainViewModel.smartServerGuids()
+                    override fun probeEnded() = mainViewModel.smartProbeEnded(activeBatch)
+                    override fun startProbe(batchId: Long, servers: List<String>, retry: Boolean) {
                         activeBatch = batchId
-                        mainViewModel.testAllRealPing(smartBatch = batchId, smartGuids = servers)
+                        mainViewModel.testAllRealPing(smartBatch = batchId, smartGuids = servers, smartRetry = retry)
                     }
                     override fun probeStarted(batchId: Long) = mainViewModel.smartProbeStarted(batchId)
-                    override suspend fun results(servers: List<String>) = mainViewModel.smartProbeResults()
+                    override fun results() = mainViewModel.smartProbeResults()
                     override fun cancelProbe() = mainViewModel.cancelSmartProbe(activeBatch)
                     override suspend fun startSelected(guid: String) {
                         check(mainViewModel.uiState.value.selectedGroupId == group && guid in mainViewModel.smartServerGuids())
                         mainViewModel.updateSelectedGuid(guid)
-                        startV2Ray()
+                        check(startV2Ray())
                     }
                     override fun isRunning() = mainViewModel.uiState.value.isRunning
                     override fun now() = SystemClock.elapsedRealtime()
@@ -531,16 +527,16 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.testSelectedServer()
     }
 
-    private fun startV2Ray() {
+    private fun startV2Ray(): Boolean {
         if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
             mainViewModel.updateSmartConnect(false, failed = true)
-            return
+            return false
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
         ) {
             checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
         }
-        LauncherManager.startService(this)
+        return LauncherManager.startServiceFromToggle(this)
     }
 
     private fun importManually(createConfigType: Int) {

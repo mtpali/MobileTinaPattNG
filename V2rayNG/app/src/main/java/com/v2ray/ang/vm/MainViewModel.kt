@@ -177,7 +177,17 @@ class MainViewModel(
     private val smartResults = linkedMapOf<String, Long>()
 
     internal fun smartProbeStarted(batch: Long): Boolean = smartBatchId == batch && smartBatchAcknowledged
-    internal fun smartProbeResults(): Map<String, Long> = smartResults.toMap()
+    internal fun smartProbeResults(): Map<String, Long> = smartResults
+    internal fun smartProbeEnded(batch: Long) = smartBatchId != batch || testRequests.bulk == null
+
+    internal suspend fun awaitSmartProfiles() {
+        awaitInitialProfilePage()
+        // The initial load can be superseded by an onResume refresh before publishing the rows.
+        while (currentServers().isEmpty()) {
+            val loading = selectedGroupLoadJob?.takeIf { it.isActive } ?: setupGroupJob?.takeIf { it.isActive } ?: break
+            loading.join()
+        }
+    }
     internal fun cancelSmartProbe(batch: Long) {
         if (smartBatchId != batch) return
         val groupId = testRequests.bulk?.groupId ?: uiState.value.selectedGroupId
@@ -255,8 +265,10 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureConfigSuccess -> {
                 val request = testRequests.bulk?.takeIf { it.id == event.requestId } ?: return
-                if (smartBatchId != null && smartBatchAcknowledged) smartResults[event.result.guid] = event.result.delayMillis
-                queueTestResult(event.result, request)
+                if (smartBatchId != null) {
+                    // Buffer only this request. The runner cannot consume it before the batch ack.
+                    smartResults[event.result.guid] = event.result.delayMillis
+                } else queueTestResult(event.result, request)
             }
 
             is MainServiceEvent.MeasureConfigNotify -> {
@@ -1145,8 +1157,9 @@ class MainViewModel(
         }
     }
 
-    fun testAllRealPing(onlyTcp: Boolean = false, smartBatch: Long? = null, smartGuids: List<String>? = null) {
-        cancelAllPing()
+    fun testAllRealPing(onlyTcp: Boolean = false, smartBatch: Long? = null, smartGuids: List<String>? = null, smartRetry: Boolean = false) {
+        // Do not stop a cold test service immediately before starting the first Auto request.
+        if (smartBatch == null || testRequests.isTesting || smartBatchId != null) cancelAllPing()
         val groupId = uiState.value.selectedGroupId
         val servers = currentServers()
         if (servers.isEmpty()) {
@@ -1174,7 +1187,8 @@ class MainViewModel(
             subscriptionId = groupId,
             serverGuids = if (smartBatch != null || uiState.value.searchQuery.isNotEmpty()) serverGuids else emptyList(),
             onlyTcp = onlyTcp,
-            smartBatchId = smartBatch
+            smartBatchId = smartBatch,
+            smartRetry = smartRetry,
         )
         _uiState.update {
             it.copy(
@@ -1262,6 +1276,11 @@ class MainViewModel(
 
     private fun onTestsFinished(requestId: String, cancelled: Boolean = false) {
         if (testRequests.completeBulk(requestId) == null) return
+        if (smartBatchId != null) {
+            // cancelSmartProbe refreshes just this group when selection consumes the results.
+            resetTestStatus()
+            return
+        }
         // The service may have saved results that the UI hasn't flushed yet.
         if (cancelled) cancelPendingTestResults()
         resetTestStatus()

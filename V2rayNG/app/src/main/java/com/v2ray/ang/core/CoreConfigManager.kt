@@ -1695,7 +1695,7 @@ object CoreConfigManager {
 
         // Use the optional compact database only when it is actually present.
         rule.ip?.let { ipList ->
-            rule.ip = ArrayList(GeoIpRuleResolver.resolve(ipList, compactGeoIpAvailable(context)))
+            rule.ip = ArrayList(GeoIpRuleResolver.resolve(ipList, compactGeoIpAvailable(configContext.context)))
         }
 
         val outboundTag = rule.outboundTag

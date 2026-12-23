@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.ProfileImportResult
+import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServerAffiliationInfo
@@ -81,6 +82,8 @@ class MainViewModelServersChangedTest {
 
         val storedDelays = ConcurrentHashMap<String, Long>()
         val probeStarted = CompletableDeferred<Unit>()
+        val probeRequest = CompletableDeferred<String>()
+        val cancelled = AtomicInteger()
 
         private val asked = AtomicInteger(0)
         private val held = ConcurrentHashMap<Int, CountDownLatch>()
@@ -174,9 +177,12 @@ class MainViewModelServersChangedTest {
         override fun share2QRCode(guid: String): Bitmap? = null
         override fun queryServiceState() = Unit
         override fun sendMsg2TestService(msg: TestServiceMessage, requestId: String?) {
-            if (msg.smartBatchId != null) probeStarted.complete(Unit)
+            if (msg.smartBatchId != null) {
+                probeRequest.complete(checkNotNull(requestId))
+                probeStarted.complete(Unit)
+            }
         }
-        override fun cancelAllPing() = Unit
+        override fun cancelAllPing() { cancelled.incrementAndGet() }
         override fun testCurrentServerRealPing(requestId: String) {
             currentTests += requestId
         }
@@ -212,6 +218,25 @@ class MainViewModelServersChangedTest {
         advanceTimeBy(1)
         runCurrent()
         assertFalse(viewModel.uiState.value.connectionFailed)
+    }
+
+    @Test
+    fun coldAutoDoesNotStopTheTestServiceAndOnlyAcceptsTheCurrentRequest() = runBlocking {
+        val source = FakeSource()
+        val viewModel = MainViewModel(mock<Application>(), SavedStateHandle(), source)
+        withTimeout(5_000) { viewModel.awaitSmartProfiles() }
+        viewModel.testAllRealPing(smartBatch = 14L, smartGuids = viewModel.smartServerGuids())
+        val request = withTimeout(5_000) { source.probeRequest.await() }
+        assertEquals(0, source.cancelled.get())
+        source.events.send(MainServiceEvent.MeasureConfigSuccess(RealPingResult("a", 1L), "stale"))
+        source.events.send(MainServiceEvent.MeasureConfigSuccess(RealPingResult("b", 175L), request))
+        assertFalse(viewModel.smartProbeStarted(14L))
+        source.events.send(MainServiceEvent.MeasureConfigNotify(TestServiceMessage.SMART_BATCH_STARTED_PREFIX + 14L, request))
+        withTimeout(5_000) { while (!viewModel.smartProbeStarted(14L)) delay(10) }
+        assertEquals(mapOf("b" to 175L), viewModel.smartProbeResults())
+        viewModel.cancelSmartProbe(14L)
+        assertFalse(viewModel.smartProbeStarted(14L))
+        assertTrue(viewModel.smartProbeResults().isEmpty())
     }
 
     @Test
