@@ -229,10 +229,10 @@
     <string name="subscription_updater_job_tips">بروزرسانی در پس‌زمینه انجام می‌شود و پیشرفت آن در اعلان نمایش داده می‌شود.</string>
     <string name="title_pref_auto_test_after_update_subscription">Auto test after updating subscription</string>
     <string name="summary_pref_auto_test_after_update_subscription">Automated testing takes a long time.</string>
-    <string name="title_pref_auto_remove_invalid_after_test">Auto delete invalid config after testing</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">Deleted config cannot be recovered.</string>
-    <string name="title_pref_auto_sort_after_test">Auto sort after testing</string>
-    <string name="summary_pref_auto_sort_after_test">Test results may not be accurate;</string>
+    <string name="title_pref_auto_remove_invalid_after_test">حذف خودکار کانفیگ غیرفعال</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">پس از تست، کانفیگ‌های غیرفعال حذف می‌شوند و قابل بازیابی نیستند.</string>
+    <string name="title_pref_auto_sort_after_test">مرتب سازی خودکار</string>
+    <string name="summary_pref_auto_sort_after_test">نتیجهٔ تست ممکن است دقیق نباشد.</string>
 
     <string name="title_mux_settings">Mux Settings</string>
     <string name="title_pref_mux_enabled">Enable Mux</string>
@@ -326,8 +326,6 @@
     <string name="title_pref_append_http_proxy">Add HTTP proxy to VPN</string>
     <string name="summary_pref_append_http_proxy">Allow browsers and supported apps to use the HTTP proxy directly instead of the virtual network interface (Android 10+).</string>
 
-    <string name="title_pref_double_column_display">Use two-column layout</string>
-    <string name="summary_pref_double_column_display">Display the profile list in two columns to fit more content on screen.</string>
 
     <string name="title_pref_group_all_display">Show an "All" group tab</string>
     <string name="summary_pref_group_all_display">Combine profiles from every subscription group in one tab.</string>
@@ -358,7 +356,7 @@
     <string name="title_mode_help">Click me for more help</string>
     <string name="title_language">Language</string>
     <string name="title_ui_settings">UI settings</string>
-    <string name="title_pref_ui_mode_night">UI mode settings</string>
+    <string name="title_pref_ui_mode_night">حالت تاریک یا روشن</string>
     <string name="title_pref_dynamic_color">Enable dynamic color</string>
     <string name="summary_pref_dynamic_color">Only works on Android 12+ devices</string>
     <string name="title_pref_use_hev_tunnel">Use Hev TUN</string>
@@ -405,7 +403,6 @@
     <string name="toast_invalid_update_interval">فاصلهٔ بروزرسانی نامعتبر است. حداقل فاصله ۱۵ دقیقه است.</string>
     <string name="toast_invalid_override_port">درگاه جایگزین باید بین ۱ تا ۶۵۵۳۵ باشد.</string>
     <string name="title_sub_update">Update subscription</string>
-    <string name="title_sub_update_more">بروزرسانی پیشرفتهٔ اشتراک</string>
     <string name="title_ping_all_server">Test TCP delays (TCPing)</string>
     <string name="title_real_ping_all_server">Test real delays</string>
     <string name="title_user_asset_setting">Asset files</string>
@@ -908,4 +905,5 @@
     <string name="product_reset_failed" translatable="false">پاک‌سازی اشتراک‌ها و کانفیگ‌ها انجام نشد.</string>
     <string name="product_imported_profiles" translatable="false">Developed By ALI MTP</string>
     <string name="title_del_invalid_config_count">تعداد %1$d کانفیگ غیرفعال حذف شد</string>
+    <string name="imported_subscription_group" translatable="false">اشتراک %1$s</string>
 </resources>

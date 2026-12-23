@@ -113,7 +113,6 @@ class MainViewModel(
             selectedGroupId = getSelectedSubscriptionId(),
             selectedGuid = getSelectServer(),
             confirmRemove = getConfirmRemove(),
-            doubleColumnDisplay = getDoubleColumnDisplay(),
             searchQuery = savedStateHandle[SEARCH_QUERY_KEY] ?: ""
         )
     )
@@ -470,7 +469,6 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 confirmRemove = getConfirmRemove(),
-                doubleColumnDisplay = getDoubleColumnDisplay()
             )
         }
     }
@@ -632,20 +630,12 @@ class MainViewModel(
                 if (forceRefresh) {
                     cacheMutex.withLock { groupDataCache.clear() }
                 }
-                val groups = getSubscriptions().map { entry ->
-                    val subscription = entry.subscription
-                    val protected = !ProfileActionPolicy.allows(subscription)
-                    val usage = subscription.usageInfoForDisplay()
-                    GroupMapItem(
-                        id = entry.guid,
-                        remarks = if (protected || subscription.remarks == "import sub" || subscription.remarks == w.a()) {
-                            getString(R.string.product_imported_profiles)
-                        } else {
-                            subscription.remarks
-                        },
-                        usageInfo = if (protected) usage?.copy(title = null) else usage,
-                    )
-                }
+                val groups = subscriptionTabs(
+                    getSubscriptions(),
+                    branded = { it == w.a() || it == getString(R.string.product_imported_profiles) },
+                    numbered = { getString(R.string.imported_subscription_group, it.toString()) },
+                    local = { getString(R.string.product_imported_profiles) },
+                )
                 val selectedGroup = resolveSelectedGroup(groups, preferredGroupId)
                 val importedSubscriptionExpired = dataSource.wasClearedForImportedExpiry()
                 val validIds = groups.mapTo(HashSet()) { it.id }
@@ -748,7 +738,6 @@ class MainViewModel(
             }
         }
     }
-
 
 
     fun refreshAfterImport(groupId: String?) {
@@ -1363,9 +1352,6 @@ class MainViewModel(
     private fun getConfirmRemove(): Boolean =
         dataSource.getConfirmRemove()
 
-    private fun getDoubleColumnDisplay(): Boolean =
-        dataSource.getDoubleColumnDisplay()
-
     private fun decodeServerConfig(guid: String): ProfileItem? =
         dataSource.decodeServerConfig(guid)
 
@@ -1424,7 +1410,6 @@ class MainViewModel(
         subscriptionId: String,
         updateUI: Boolean
     ): ProfileImportResult = dataSource.importBatchConfig(server, subscriptionId, updateUI)
-
 
     private fun shareNonCustomConfigsToClipboard(guids: List<String>): Int =
         dataSource.shareNonCustomConfigsToClipboard(guids)
@@ -1508,5 +1493,31 @@ class MainViewModel(
         ): MainStatus =
             if (!clearTestingText && wasRunning == running && current !is MainStatus.Connecting) current
             else if (running) MainStatus.Connected else MainStatus.Disconnected
+    }
+}
+
+/** The ordinal belongs only to the visible tab. Persisted subscription IDs, remarks and usage stay intact. */
+internal fun subscriptionTabs(
+    entries: List<SubscriptionCache>,
+    branded: (String) -> Boolean,
+    numbered: (Int) -> String,
+    local: () -> String,
+): List<GroupMapItem> {
+    var count = 0
+    return entries.map { entry ->
+        val sub = entry.subscription
+        val protected = !ProfileActionPolicy.allows(sub)
+        val usage = sub.usageInfoForDisplay()
+        val name = when {
+            entry.guid.isBlank() -> sub.remarks
+            sub.url.isNotBlank() && (protected || sub.remarks == "import sub" || branded(sub.remarks)) -> numbered(++count)
+            protected -> local()
+            else -> sub.remarks
+        }
+        GroupMapItem(
+            id = entry.guid,
+            remarks = name,
+            usageInfo = if (protected) usage?.copy(title = null) else usage,
+        )
     }
 }

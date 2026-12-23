@@ -13,7 +13,6 @@ import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
-import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isNotNullEmpty
@@ -560,53 +559,36 @@ object AngConfigManager {
             val proxyUsername = SettingsManager.getSocksUsername()
             val proxyPassword = SettingsManager.getSocksPassword()
 
-            // Account info (traffic, expiry, support link) the panel sends in the response headers.
-            var usageInfo: SubscriptionUsageInfo? = null
-            val captureUsageInfo: (Headers) -> Unit = { headers ->
-                usageInfo = SubscriptionInfoParser.parse(
-                    userInfo = headers["Subscription-Userinfo"],
-                    profileTitle = headers["Profile-Title"],
-                    supportUrl = headers["Support-Url"],
-                    webPageUrl = headers["Profile-Web-Page-Url"],
-                )
+            fun fetch(request: UrlContentRequest): NestedSubscription.Response? {
+                var headers = Headers.Builder().build()
+                val content = try {
+                    HttpUtil.getUrlContentWithUserAgent(request) { headers = it }
+                } catch (e: Exception) {
+                    // Exceptions from the HTTP stack may contain subscription credentials.
+                    val route = if (request.httpPort > 0) "proxy" else "direct"
+                    LogUtil.e(AppConfig.TAG, "Subscription ${it.guid} $route request failed: ${e.javaClass.simpleName}")
+                    return null
+                }
+                return content.takeIf { it.isNotBlank() }?.let { NestedSubscription.Response(it, headers) }
             }
 
-            var configText = try {
-                val httpPort = SettingsManager.getHttpPort()
-                HttpUtil.getUrlContentWithUserAgent(
-                    UrlContentRequest(
-                        url = url,
-                        userAgent = userAgent,
-                        requestHeaders = requestHeaders,
-                        timeout = 15000,
-                        httpPort = httpPort,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    ),
-                    captureUsageInfo
-                )
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
-                ""
-            }
-            if (configText.isEmpty()) {
-                configText = try {
-                    HttpUtil.getUrlContentWithUserAgent(
-                        UrlContentRequest(
-                            url = url,
-                            userAgent = userAgent,
-                            requestHeaders = requestHeaders
-                        ),
-                        captureUsageInfo
-                    )
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
-                    ""
-                }
-            }
-            if (configText.isEmpty()) {
-                return SubscriptionUpdateResult(failureCount = 1)
-            }
+            val response = NestedSubscription.resolve(
+                primary = UrlContentRequest(url = url, userAgent = userAgent, requestHeaders = requestHeaders),
+                permitted = { candidate -> it.subscription.allowInsecureUrl || Utils.isValidSubUrl(candidate) },
+            ) { request ->
+                fetch(request.copy(
+                    httpPort = SettingsManager.getHttpPort(),
+                    proxyUsername = proxyUsername,
+                    proxyPassword = proxyPassword,
+                )) ?: fetch(request)
+            } ?: return SubscriptionUpdateResult(failureCount = 1)
+            val configText = response.body
+            val usageInfo = SubscriptionInfoParser.parse(
+                userInfo = response.headers["Subscription-Userinfo"],
+                profileTitle = response.headers["Profile-Title"],
+                supportUrl = response.headers["Support-Url"],
+                webPageUrl = response.headers["Profile-Web-Page-Url"],
+            )
 
             val previousGuids = MmkvManager.decodeServerList(it.guid)
             val count = parseConfigViaSub(configText, it.guid, generation, it.subscription.url)
@@ -618,7 +600,6 @@ object AngConfigManager {
                 // wrote during the download; one removed meanwhile is not listed again, and the profiles just stored for
                 // it go with it.
                 val customExpiry = CustomSubscriptionExpiry.parse(configText)
-                    ?: CustomSubscriptionExpiry.parse(Utils.decode(configText))
                 val stored = MmkvManager.withDataGeneration(generation) {
                     if (MmkvManager.decodeSubscription(it.guid)?.url != it.subscription.url) {
                         return@withDataGeneration false
@@ -685,10 +666,7 @@ object AngConfigManager {
      * @return The number of configurations parsed.
      */
     private fun parseConfigViaSub(server: String?, subid: String, generation: Long, expectedUrl: String): Int {
-        var count = parseBatchConfig(Utils.decode(server), subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
-        if (count <= 0) {
-            count = parseBatchConfig(server, subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
-        }
+        var count = parseBatchConfig(server, subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
         if (count <= 0) {
             count = parseCustomConfigServer(server, subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
         }

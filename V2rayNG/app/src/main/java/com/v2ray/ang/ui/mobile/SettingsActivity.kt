@@ -108,7 +108,6 @@ fun SettingsScreen(
 
     var speedEnabled by rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
-    var doubleColumnDisplay by rememberMmkvBool(AppConfig.PREF_DOUBLE_COLUMN_DISPLAY, false)
     var groupAllDisplay by rememberMmkvBool(AppConfig.PREF_GROUP_ALL_DISPLAY, false)
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
 
@@ -174,22 +173,35 @@ fun SettingsScreen(
                 .verticalScrollbar(scrollState)
                 .verticalScroll(scrollState)
         ) {
+            SettingsListItem(
+                title = stringResource(R.string.title_pref_ui_mode_night),
+                entries = uiModeNightEntries,
+                values = uiModeNightValues,
+                selectedValue = uiModeNight,
+                onSelected = {
+                    uiModeNight = it
+                    ThemeManager.setThemeMode(it)
+                }
+            )
+            SettingsSwitchItem(
+                title = stringResource(R.string.title_pref_auto_sort_after_test),
+                summary = stringResource(R.string.summary_pref_auto_sort_after_test),
+                checked = autoSortAfterTest,
+                onCheckedChange = { autoSortAfterTest = it }
+            )
+            SettingsSwitchItem(
+                title = stringResource(R.string.title_pref_auto_remove_invalid_after_test),
+                summary = stringResource(R.string.summary_pref_auto_remove_invalid_after_test),
+                checked = autoRemoveInvalidAfterTest,
+                onCheckedChange = { autoRemoveInvalidAfterTest = it }
+            )
+
             CollapsiblePreferenceGroupHeader(
                 title = stringResource(R.string.title_ui_settings),
                 expanded = uiSettingsExpanded,
                 onExpandedChange = { uiSettingsExpanded = it }
             )
             if (uiSettingsExpanded) {
-                SettingsListItem(
-                    title = stringResource(R.string.title_pref_ui_mode_night),
-                    entries = uiModeNightEntries,
-                    values = uiModeNightValues,
-                    selectedValue = uiModeNight,
-                    onSelected = {
-                        uiModeNight = it
-                        ThemeManager.setThemeMode(it)
-                    }
-                )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_speed_enabled),
                     summary = stringResource(R.string.summary_pref_speed_enabled),
@@ -201,15 +213,6 @@ fun SettingsScreen(
                     summary = stringResource(R.string.summary_pref_confirm_remove),
                     checked = confirmRemove,
                     onCheckedChange = { confirmRemove = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_double_column_display),
-                    summary = stringResource(R.string.summary_pref_double_column_display),
-                    checked = doubleColumnDisplay,
-                    onCheckedChange = {
-                        doubleColumnDisplay = it
-                        SettingsChangeManager.makeSetupGroupTab()
-                    }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_group_all_display),
@@ -562,18 +565,6 @@ fun SettingsScreen(
                     title = stringResource(R.string.title_pref_ip_api_url),
                     value = ipApiUrl,
                     onValueChanged = { ipApiUrl = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_auto_remove_invalid_after_test),
-                    summary = stringResource(R.string.summary_pref_auto_remove_invalid_after_test),
-                    checked = autoRemoveInvalidAfterTest,
-                    onCheckedChange = { autoRemoveInvalidAfterTest = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_auto_sort_after_test),
-                    summary = stringResource(R.string.summary_pref_auto_sort_after_test),
-                    checked = autoSortAfterTest,
-                    onCheckedChange = { autoSortAfterTest = it }
                 )
             }
 

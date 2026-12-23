@@ -105,7 +105,6 @@ class MainViewModelServersChangedTest {
         override fun getSelectServer(): String? = null
         override fun setSelectServer(guid: String) = Unit
         override fun getConfirmRemove() = false
-        override fun getDoubleColumnDisplay() = false
         override fun getStringArray(resId: Int) = emptyList<String>()
         override fun wasClearedForImportedExpiry() = false
 

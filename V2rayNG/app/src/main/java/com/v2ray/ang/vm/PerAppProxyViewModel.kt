@@ -77,6 +77,31 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
         MmkvManager.encodeSettings(AppConfig.PREF_PER_APP_PROXY_SET, newBlacklist.toMutableSet())
     }
 
+    fun setRoutingMode(enabled: Boolean, bypass: Boolean) {
+        if (!enabled) {
+            setPerAppProxyEnabled(false)
+            return
+        }
+        val previous = _bypassApps.value
+        if (previous != bypass && !MmkvManager.encodeSettings(AppConfig.PREF_BYPASS_APPS, bypass)) {
+            LogUtil.e(AppConfig.TAG, "Could not save per-app routing mode")
+            toastError(R.string.toast_failure)
+            return
+        }
+        if (!_perAppProxyEnabled.value && !MmkvManager.encodeSettings(AppConfig.PREF_PER_APP_PROXY, true)) {
+            if (previous != bypass && !MmkvManager.encodeSettings(AppConfig.PREF_BYPASS_APPS, previous)) {
+                _bypassApps.value = bypass
+                LogUtil.e(AppConfig.TAG, "Could not restore per-app routing mode")
+            }
+            LogUtil.e(AppConfig.TAG, "Could not enable per-app routing")
+            toastError(R.string.toast_failure)
+            return
+        }
+        _bypassApps.value = bypass
+        _perAppProxyEnabled.value = true
+        SettingsChangeManager.makeRestartService()
+    }
+
     fun setPerAppProxyEnabled(enabled: Boolean) {
         saveRoutingSwitch(AppConfig.PREF_PER_APP_PROXY, _perAppProxyEnabled, enabled)
     }
@@ -103,22 +128,30 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
         isAppListLoading = true
         launchLoading {
             try {
-                val (apps, selection) = withContext(Dispatchers.IO) {
-                    val list = AppManagerUtil.loadNetworkAppList(app)
+                val apps = withContext(Dispatchers.IO) {
                     val saved = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.toSet()
-                    val initial = PerAppDefaults.selectionFor(list.map { it.packageName }, saved)
-                    if (saved == null) {
-                        MmkvManager.encodeSettings(AppConfig.PREF_PER_APP_PROXY_SET, initial.toMutableSet())
+                    val list = AppManagerUtil.loadNetworkAppList(app, PerAppDefaults.pinnedPackages) { pinned ->
+                        val initial = PerAppDefaults.selectionFor(pinned.map { it.packageName }, saved)
+                        if (saved == null) {
+                            MmkvManager.encodeSettings(AppConfig.PREF_PER_APP_PROXY_SET, initial.toMutableSet())
+                        }
+                        withContext(Dispatchers.Main.immediate) {
+                            _blacklist.value = initial
+                            appsAll = pinned
+                            _displayedApps.value = applyFilter(currentQuery)
+                        }
                     }
-                    sortApps(list, initial) to initial
+                    sortApps(list, _blacklist.value)
                 }
-                _blacklist.value = selection
+                // Keep selections made while the rest of the labels were loading.
                 appsAll = apps
                 _displayedApps.value = applyFilter(currentQuery)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                appsAll = null
                 LogUtil.e(AppConfig.ANG_PACKAGE, "Error loading apps", e)
+                toastError(R.string.toast_failure)
             } finally {
                 isAppListLoading = false
             }
@@ -143,10 +176,9 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
 
     private fun sortApps(apps: List<AppInfo>, selectedPackages: Set<String>): List<AppInfo> {
         val collator = Collator.getInstance()
-        val pinned = PerAppDefaults.pinnedPackages
         return apps.sortedWith { p1, p2 ->
-            val rank1 = pinned.indexOf(p1.packageName).let { if (it < 0) Int.MAX_VALUE else it }
-            val rank2 = pinned.indexOf(p2.packageName).let { if (it < 0) Int.MAX_VALUE else it }
+            val rank1 = PerAppDefaults.rank(p1.packageName)
+            val rank2 = PerAppDefaults.rank(p2.packageName)
             if (rank1 != rank2) return@sortedWith rank1.compareTo(rank2)
             val s1 = p1.packageName in selectedPackages
             val s2 = p2.packageName in selectedPackages
@@ -162,6 +194,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
 
     // Bulk actions
     fun selectAll() {
+        if (isAppListLoading) return
         val displayedApps = _displayedApps.value
         if (displayedApps.isEmpty()) return
         val currentSelection = _blacklist.value
@@ -176,6 +209,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
     }
 
     fun invertSelection() {
+        if (isAppListLoading) return
         val displayedApps = _displayedApps.value
         if (displayedApps.isEmpty()) return
         replaceBlacklist(AppSelection.invert(_blacklist.value, displayedApps.map { it.packageName }))
@@ -183,6 +217,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
     }
 
     fun selectProxyAppAuto() {
+        if (isAppListLoading) return
         launchLoading {
             val url = AppConfig.ANDROID_PACKAGE_NAME_LIST_URL
             var content = withContext(Dispatchers.IO) {
@@ -220,6 +255,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
     }
 
     fun importProxyApp() {
+        if (isAppListLoading) return
         val content = Utils.getClipboard(app)
         if (content.isNullOrEmpty()) return
 
@@ -235,6 +271,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
     }
 
     fun exportProxyApp() {
+        if (isAppListLoading) return
         val export = buildString {
             append(_bypassApps.value)
             _blacklist.value.forEach { packageName ->

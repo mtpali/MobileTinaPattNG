@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -57,21 +52,18 @@ import com.v2ray.ang.ui.mobile.main.component.ServerGroupUiState
 import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-internal class TvProfileScrollState(val list: LazyListState, val grid: LazyGridState) {
-    suspend fun reveal(index: Int, doubleColumn: Boolean) {
-        if (doubleColumn) grid.scrollToItem(index, -grid.layoutInfo.viewportSize.height / 3)
-        else list.scrollToItem(index, -list.layoutInfo.viewportSize.height / 3)
+internal class TvProfileScrollState(val list: LazyListState) {
+    suspend fun reveal(index: Int) {
+        list.scrollToItem(index, -list.layoutInfo.viewportSize.height / 3)
     }
 }
 
 @Composable
 internal fun rememberTvProfileScrollState(): TvProfileScrollState {
     val list = rememberLazyListState()
-    val grid = rememberLazyGridState()
-    return remember(list, grid) { TvProfileScrollState(list, grid) }
+    return remember(list) { TvProfileScrollState(list) }
 }
 
 @Composable
@@ -102,50 +94,27 @@ internal fun TvProfileCollection(
 ) {
     val rows = groupState.rows
     val canReorder = groupState.canReorder(group.id, uiState.searchQuery)
-    val doubleColumn = uiState.doubleColumnDisplay
-    LocateTargetEffect(uiState.locateTarget?.takeIf { it.groupId == group.id }, rows, doubleColumn, onAction) {
-        scroll.reveal(it, doubleColumn)
+    LocateTargetEffect(uiState.locateTarget?.takeIf { it.groupId == group.id }, rows, onAction) {
+        scroll.reveal(it)
     }
     fun move(from: Any?, to: Any?) {
         if (from is String && to is String) onAction(MainAction.MoveServer(group.id, from, to))
     }
 
-    if (doubleColumn) {
-        val state = if (canReorder) rememberReorderableLazyGridState(scroll.grid) { from, to -> move(from.key, to.key) } else null
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            state = scroll.grid,
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScrollbar(scroll.grid),
-            contentPadding = contentPadding
-        ) {
-            itemsIndexed(rows, key = { _, row -> row.guid }) { index, row ->
-                if (state == null) {
-                    item(index, row, null, false)
-                } else {
-                    ReorderableItem(state, key = row.guid, modifier = itemModifier(row.guid)) { dragging ->
-                        item(index, row, this, dragging)
-                    }
-                }
-            }
-        }
-    } else {
-        val state = if (canReorder) rememberReorderableLazyListState(scroll.list) { from, to -> move(from.key, to.key) } else null
-        LazyColumn(
-            state = scroll.list,
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScrollbar(scroll.list),
-            contentPadding = contentPadding
-        ) {
-            itemsIndexed(rows, key = { _, row -> row.guid }) { index, row ->
-                if (state == null) {
-                    item(index, row, null, false)
-                } else {
-                    ReorderableItem(state, key = row.guid, modifier = itemModifier(row.guid)) { dragging ->
-                        item(index, row, this, dragging)
-                    }
+    val state = if (canReorder) rememberReorderableLazyListState(scroll.list) { from, to -> move(from.key, to.key) } else null
+    LazyColumn(
+        state = scroll.list,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScrollbar(scroll.list),
+        contentPadding = contentPadding
+    ) {
+        itemsIndexed(rows, key = { _, row -> row.guid }) { index, row ->
+            if (state == null) {
+                item(index, row, null, false)
+            } else {
+                ReorderableItem(state, key = row.guid, modifier = itemModifier(row.guid)) { dragging ->
+                    item(index, row, this, dragging)
                 }
             }
         }
@@ -154,11 +123,11 @@ internal fun TvProfileCollection(
 
 @Composable
 private fun LocateTargetEffect(
-    target: LocateTarget?, rows: List<ServerRowUiModel>, doubleColumn: Boolean,
+    target: LocateTarget?, rows: List<ServerRowUiModel>,
     onAction: (MainAction) -> Unit, reveal: suspend (Int) -> Unit
 ) {
     if (target == null) return
-    LaunchedEffect(target, rows, doubleColumn) {
+    LaunchedEffect(target, rows) {
         val index = rows.indexOfFirst { it.guid == target.serverGuid }
         if (index < 0) return@LaunchedEffect
         reveal(index)
@@ -174,10 +143,8 @@ internal enum class ProfileRowAction(val icon: Int, val label: Int, val descript
 }
 
 internal val singleColumnProfileActions = listOf(ProfileRowAction.Share, ProfileRowAction.Edit, ProfileRowAction.Delete)
-internal val gridProfileActions = listOf(ProfileRowAction.More)
 
-internal fun profileReturnAction(action: ProfileRowAction, doubleColumn: Boolean): ProfileRowAction = when {
-    doubleColumn -> ProfileRowAction.More
+internal fun profileReturnAction(action: ProfileRowAction): ProfileRowAction = when {
     action == ProfileRowAction.More -> ProfileRowAction.Edit
     else -> action
 }

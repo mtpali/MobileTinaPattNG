@@ -290,26 +290,6 @@ internal fun verticalDpadReorderTarget(index: Int, direction: DpadReorderDirecti
     DpadReorderDirection.Right -> index
 }
 
-internal fun twoColumnDpadReorderTarget(
-    index: Int,
-    direction: DpadReorderDirection,
-    isRtl: Boolean
-): Int = when (direction) {
-    DpadReorderDirection.Up -> index - 2
-    DpadReorderDirection.Down -> index + 2
-    DpadReorderDirection.Left -> when {
-        isRtl && index % 2 == 0 -> index + 1
-        !isRtl && index % 2 == 1 -> index - 1
-        else -> index
-    }
-
-    DpadReorderDirection.Right -> when {
-        isRtl && index % 2 == 1 -> index - 1
-        !isRtl && index % 2 == 0 -> index + 1
-        else -> index
-    }
-}
-
 internal fun dpadRepeatReleaseGuardMillis(keyRepeatDelayMillis: Int): Long =
     maxOf(MIN_KEY_REPEAT_QUIET_PERIOD_MS, keyRepeatDelayMillis.toLong() * 2L)
 
