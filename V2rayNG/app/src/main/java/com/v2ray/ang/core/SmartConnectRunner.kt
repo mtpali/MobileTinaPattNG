@@ -46,9 +46,9 @@ internal class SmartConnectRunner(private val runtime: Runtime) {
 
     private suspend fun probe(batchId: Long, servers: List<String>, retry: Boolean): String? {
         currentCoroutineContext().ensureActive()
-        val batch = servers
+        val candidates = servers.toHashSet()
         try {
-            runtime.startProbe(batchId, batch, retry)
+            runtime.startProbe(batchId, servers, retry)
             val ackDeadline = runtime.now() + ACK_TIMEOUT_MS
             while (!runtime.probeStarted(batchId)) {
                 currentCoroutineContext().ensureActive()
@@ -59,29 +59,26 @@ internal class SmartConnectRunner(private val runtime: Runtime) {
             // Android cold start must not consume Xray's 12 s network timeout or Aether's budget.
             val deadline = runtime.now() + maxOf(XRAY_DELAY_MS, AetherDelayTester.TEST_BUDGET_MS) + DELIVERY_MARGIN_MS
             var settleUntil = deadline
-            var seen = 0
-            var best: String? = null
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val results = runtime.results()
-                // Each GUID produces one result. No copies or full profile scans on idle polls.
-                if (results.size != seen) {
-                    seen = results.size
-                    var lowest = Long.MAX_VALUE
-                    for (guid in batch) {
-                        val delay = results[guid] ?: continue
-                        if (delay > 0L && delay < lowest) {
-                            if (best == null) settleUntil = minOf(deadline, runtime.now() + FAST_SETTLE_MS)
-                            lowest = delay
-                            best = guid
-                        }
+                // A pending zero can turn positive without changing the map size. Iterate only
+                // delivered entries and recompute the winner without copying the result map.
+                var best: String? = null
+                var lowest = Long.MAX_VALUE
+                var completed = 0
+                for ((guid, delay) in runtime.results()) {
+                    if (guid !in candidates || delay == 0L) continue
+                    completed++
+                    if (delay > 0L && delay < lowest) {
+                        lowest = delay
+                        best = guid
                     }
                 }
+                val now = runtime.now()
+                settleUntil = if (best == null) deadline else minOf(settleUntil, now + FAST_SETTLE_MS)
                 // Read once even on the last wake-up. A busy UI thread may resume after the deadline.
-                val remaining = settleUntil - runtime.now()
-                if (remaining <= 0L || runtime.probeEnded() ||
-                    (seen >= batch.size && batch.all { (results[it] ?: 0L) != 0L })
-                ) return best
+                val remaining = settleUntil - now
+                if (remaining <= 0L || runtime.probeEnded() || completed == candidates.size) return best
                 runtime.pause(minOf(RESULT_POLL_MS, remaining))
             }
         } finally {
