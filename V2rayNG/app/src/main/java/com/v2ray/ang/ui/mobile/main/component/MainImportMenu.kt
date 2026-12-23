@@ -50,7 +50,6 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
     TestAll(R.string.title_ping_all_server),
     TestAllRealPing(R.string.title_real_ping_all_server),
     UpdateSubscriptions(R.string.title_sub_update),
-    UpdateSubscriptionsMore(R.string.title_sub_update_more)
 }
 
 internal enum class ServerMenuAction(@StringRes val labelRes: Int) {
@@ -90,7 +89,6 @@ fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) {
         MainMoreMenuAction.TestAllRealPing to R.string.product_menu_test_speed,
         MainMoreMenuAction.SortByTestResults to R.string.product_menu_sort,
         MainMoreMenuAction.UpdateSubscriptions to R.string.product_menu_update,
-        MainMoreMenuAction.UpdateSubscriptionsMore to R.string.title_sub_update_more,
         MainMoreMenuAction.DeleteDuplicate to R.string.product_menu_delete_duplicates,
         MainMoreMenuAction.DeleteInvalid to R.string.product_menu_delete_invalid,
         MainMoreMenuAction.DeleteAll to R.string.product_menu_delete_all,

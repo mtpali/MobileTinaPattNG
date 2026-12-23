@@ -55,7 +55,6 @@ import com.v2ray.ang.ui.mobile.compose.NavigationBarsBottomPadding
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.ReorderableListItem
 import com.v2ray.ang.ui.mobile.compose.SelectListDialog
-import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SubscriptionsViewModel
@@ -145,7 +144,6 @@ fun SubSettingScreen(
 ) {
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     // PattNG: read off the main thread with the subscriptions, see SubscriptionsViewModel.reload.
     val confirmRemove by viewModel.confirmRemove.collectAsStateWithLifecycle()
@@ -187,13 +185,6 @@ fun SubSettingScreen(
                                 onClick = {
                                     showMenu = false
                                     onSubUpdate(null)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.title_sub_update_more)) },
-                                onClick = {
-                                    showMenu = false
-                                    showUpdateDialog = true
                                 }
                             )
                         }
@@ -378,14 +369,6 @@ fun SubSettingScreen(
                 onRemoveSub(target.guid)
             },
             onDismiss = { removeTarget = null }
-        )
-    }
-
-    if (showUpdateDialog) {
-        SubscriptionUpdateDialog(
-            onUpdated = { viewModel.reload() },
-            storedSubscriptions = viewModel::storedSubscriptions,
-            onDismiss = { showUpdateDialog = false }
         )
     }
 }

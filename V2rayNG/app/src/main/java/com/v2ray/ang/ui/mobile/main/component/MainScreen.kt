@@ -51,7 +51,6 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
-import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -106,7 +105,6 @@ fun MainScreen(
         shownDelay > 0L || connectionDelay == 0L -> stringResource(R.string.server_test_delay_value, shownDelay)
         else -> stringResource(R.string.product_tap_for_ping)
     }
-    val doubleColumnDisplay = uiState.doubleColumnDisplay
     val confirmRemove = uiState.confirmRemove
     val shareQRCodeBitmap = uiState.shareQRCodeBitmap
 
@@ -145,7 +143,6 @@ fun MainScreen(
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
     var showDelInvalidConfirm by remember { mutableStateOf(false) }
-    var showSubscriptionUpdateDialog by remember { mutableStateOf(false) }
     var showRemoveConfirm by rememberSaveable(stateSaver = ServerDeleteTarget.Saver) {
         mutableStateOf<ServerDeleteTarget?>(null)
     }
@@ -227,16 +224,6 @@ fun MainScreen(
     if (shareQRCodeBitmap != null) {
         QRCodeDialog(bitmap = shareQRCodeBitmap, onDismiss = { onAction(MainAction.DismissQRCodeDialog) })
     }
-    if (showSubscriptionUpdateDialog) {
-        SubscriptionUpdateDialog(
-            initialGroupId = uiState.selectedGroupId,
-            onUpdated = {
-                onAction(MainAction.RefreshGroups)
-                mainViewModel.refreshSelectedGuid()
-            },
-            onDismiss = { showSubscriptionUpdateDialog = false }
-        )
-    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -270,7 +257,6 @@ fun MainScreen(
                             MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
                             MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
                             MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
-                            MainMoreMenuAction.UpdateSubscriptionsMore -> showSubscriptionUpdateDialog = true
                         }
                     }
                 )
@@ -381,7 +367,6 @@ fun MainScreen(
                                                 mainViewModel = mainViewModel,
                                                 selectedGuid = selectedGuid,
                                                 locateTarget = uiState.locateTarget,
-                                                doubleColumnDisplay = doubleColumnDisplay,
                                                 searchQuery = searchQuery,
                                                 onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
                                                 onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },

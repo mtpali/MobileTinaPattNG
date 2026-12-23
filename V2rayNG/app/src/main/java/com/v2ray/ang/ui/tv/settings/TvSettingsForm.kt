@@ -68,8 +68,9 @@ internal fun TvSettingsRows.TvSettingsForm(
     var proxySharing by rememberMmkvBool(AppConfig.PREF_PROXY_SHARING, false)
 
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
-    var doubleColumnDisplay by rememberMmkvBool(AppConfig.PREF_DOUBLE_COLUMN_DISPLAY, false)
     var groupAllDisplay by rememberMmkvBool(AppConfig.PREF_GROUP_ALL_DISPLAY, false)
+    var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+    var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, AppConfig.DEFAULT_IPV6_ENABLED)
@@ -115,36 +116,40 @@ internal fun TvSettingsRows.TvSettingsForm(
     val modeEntries = stringArrayResource(R.array.mode_entries).toList()
     val modeValues = stringArrayResource(R.array.mode_value).toList()
 
+    ListRow(
+        titleRes = R.string.title_pref_ui_mode_night,
+        entries = uiModeNightEntries,
+        values = uiModeNightValues,
+        selectedValue = uiModeNight,
+        onSelected = {
+            uiModeNight = it
+            ThemeManager.setThemeMode(it)
+        }
+    )
+    SwitchRow(
+        title = stringResource(R.string.title_pref_auto_sort_after_test),
+        summary = stringResource(R.string.summary_pref_auto_sort_after_test),
+        checked = autoSortAfterTest,
+        onCheckedChange = { autoSortAfterTest = it }
+    )
+    SwitchRow(
+        title = stringResource(R.string.title_pref_auto_remove_invalid_after_test),
+        summary = stringResource(R.string.summary_pref_auto_remove_invalid_after_test),
+        checked = autoRemoveInvalidAfterTest,
+        onCheckedChange = { autoRemoveInvalidAfterTest = it }
+    )
+
     GroupHeader(
         title = stringResource(R.string.title_ui_settings),
         expanded = uiSettingsExpanded,
         onExpandedChange = { uiSettingsExpanded = it }
     )
     if (uiSettingsExpanded) {
-        ListRow(
-            titleRes = R.string.title_pref_ui_mode_night,
-            entries = uiModeNightEntries,
-            values = uiModeNightValues,
-            selectedValue = uiModeNight,
-            onSelected = {
-                uiModeNight = it
-                ThemeManager.setThemeMode(it)
-            }
-        )
         SwitchRow(
             title = stringResource(R.string.title_pref_confirm_remove),
             summary = stringResource(R.string.summary_pref_confirm_remove),
             checked = confirmRemove,
             onCheckedChange = { confirmRemove = it }
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_pref_double_column_display),
-            summary = stringResource(R.string.summary_pref_double_column_display),
-            checked = doubleColumnDisplay,
-            onCheckedChange = {
-                doubleColumnDisplay = it
-                SettingsChangeManager.makeSetupGroupTab()
-            }
         )
         SwitchRow(
             title = stringResource(R.string.title_pref_group_all_display),

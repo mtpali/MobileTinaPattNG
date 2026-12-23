@@ -113,7 +113,6 @@ class MainViewModel(
             selectedGroupId = getSelectedSubscriptionId(),
             selectedGuid = getSelectServer(),
             confirmRemove = getConfirmRemove(),
-            doubleColumnDisplay = getDoubleColumnDisplay(),
             searchQuery = savedStateHandle[SEARCH_QUERY_KEY] ?: ""
         )
     )
@@ -479,7 +478,6 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 confirmRemove = getConfirmRemove(),
-                doubleColumnDisplay = getDoubleColumnDisplay()
             )
         }
     }
@@ -753,7 +751,6 @@ class MainViewModel(
             }
         }
     }
-
 
 
     fun refreshAfterImport(groupId: String?) {
@@ -1375,9 +1372,6 @@ class MainViewModel(
     private fun getConfirmRemove(): Boolean =
         dataSource.getConfirmRemove()
 
-    private fun getDoubleColumnDisplay(): Boolean =
-        dataSource.getDoubleColumnDisplay()
-
     private fun decodeServerConfig(guid: String): ProfileItem? =
         dataSource.decodeServerConfig(guid)
 
@@ -1436,7 +1430,6 @@ class MainViewModel(
         subscriptionId: String,
         updateUI: Boolean
     ): ProfileImportResult = dataSource.importBatchConfig(server, subscriptionId, updateUI)
-
 
     private fun shareNonCustomConfigsToClipboard(guids: List<String>): Int =
         dataSource.shareNonCustomConfigsToClipboard(guids)

@@ -35,7 +35,6 @@ data class MainUiState(
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,
     val confirmRemove: Boolean = false,
-    val doubleColumnDisplay: Boolean = false,
     val showImportedProfiles: Boolean = false,
     val importedSubscriptionExpired: Boolean = false,
     val shareQRCodeBitmap: Bitmap? = null,
