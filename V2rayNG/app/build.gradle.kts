@@ -8,7 +8,10 @@ plugins {
 }
 
 val hardenedBuild = providers.gradleProperty("FINAL_HARDENED_BUILD").orNull.toBoolean()
-val expectedCertificate = providers.gradleProperty("MOBILETINA_EXPECTED_CERT_SHA256").orNull.orEmpty().lowercase()
+// Direct APK updates use this product's public release certificate. Sign outside the build.
+val expectedCertificate = providers.gradleProperty("MOBILETINA_EXPECTED_CERT_SHA256")
+    .orElse("33de4fb47c46019c1878d9c906ecc8de5130338a804963e70630d8a21a425c9a")
+    .get().lowercase()
 
 android {
     namespace = "com.v2ray.ang"
