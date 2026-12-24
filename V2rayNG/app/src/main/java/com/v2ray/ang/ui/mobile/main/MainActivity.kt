@@ -92,6 +92,7 @@ private const val FIRST_USE_SYSTEM_DIALOG = "product_first_use_system_dialog"
 
 open class MainActivity : HelperBaseComponentActivity() {
     private var smartConnectJob: Job? = null
+    private val autoButton = AutoButtonTaps()
     private var smartPermissionPending = false
     private var resetConfirmationVisible by mutableStateOf(false)
     private var resetFailed by mutableStateOf(false)
@@ -254,6 +255,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     override fun onPause() {
+        cancelQueuedReconnect()
         subscriptionRefreshCheck?.cancel()
         offlineNoticeVisible = false
         super.onPause()
@@ -359,8 +361,15 @@ open class MainActivity : HelperBaseComponentActivity() {
             else -> Unit
         }
         when (action) {
-            MainAction.ToggleService -> handleFabAction()
-            MainAction.SmartConnect -> handleSmartConnect()
+            MainAction.AutoButton -> handleAutoButton()
+            MainAction.ToggleService -> {
+                cancelQueuedReconnect()
+                handleFabAction()
+            }
+            MainAction.SmartConnect -> {
+                cancelQueuedReconnect()
+                handleSmartConnect()
+            }
             MainAction.TestCurrentServer -> handleLayoutTestClick()
             MainAction.ImportQRcode -> qrScanner.launch(Unit)
             MainAction.ImportConfigLocal -> importConfigLocal()
@@ -423,7 +432,56 @@ open class MainActivity : HelperBaseComponentActivity() {
         }
     }
 
+    private fun handleAutoButton() {
+        val state = mainViewModel.uiState.value
+        when (autoButton.tap(SystemClock.uptimeMillis(), state.isRunning, state.autoStop)) {
+            AutoButtonTaps.Action.STOP -> stopFromAuto()
+            AutoButtonTaps.Action.QUEUE -> mainViewModel.setAutoStop(AutoStop.RECONNECT)
+            AutoButtonTaps.Action.UNQUEUE -> cancelQueuedReconnect()
+            AutoButtonTaps.Action.TOGGLE -> handleSmartConnect()
+            AutoButtonTaps.Action.IGNORE -> Unit
+        }
+    }
+
+    private fun cancelQueuedReconnect() {
+        if (mainViewModel.uiState.value.autoStop == AutoStop.RECONNECT) {
+            mainViewModel.setAutoStop(AutoStop.STOPPING)
+        }
+    }
+
+    private fun stopFromAuto() {
+        cancelSmartConnect()
+        lifecycleScope.launch {
+            mainViewModel.setAutoStop(AutoStop.STOPPING)
+            val ready = try {
+                mainViewModel.awaitAutoStop(
+                    stop = { LauncherManager.stopService(this@MainActivity) },
+                    awaitCleanup = {
+                        withContext(Dispatchers.IO) {
+                            while (MmkvManager.decodeSettingsBool(AppConfig.CACHE_SERVICE_RUNNING)) delay(50L)
+                        }
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                mainViewModel.setAutoStop(AutoStop.IDLE)
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Auto: waiting for tunnel shutdown failed", error)
+                false
+            }
+            val state = mainViewModel.uiState.value
+            mainViewModel.setAutoStop(AutoStop.IDLE)
+            if (!ready) {
+                mainViewModel.onAction(MainAction.RefreshServiceState)
+                if (state.autoStop == AutoStop.RECONNECT) mainViewModel.updateSmartConnect(false, failed = true)
+            } else if (state.autoStop == AutoStop.RECONNECT && !state.isRunning && !isFinishing && !isDestroyed) {
+                handleSmartConnect()
+            }
+        }
+    }
+
     private fun cancelSmartConnect() {
+        cancelQueuedReconnect()
         smartPermissionPending = false
         if (smartConnectJob?.isActive == true) {
             smartConnectJob?.cancel()

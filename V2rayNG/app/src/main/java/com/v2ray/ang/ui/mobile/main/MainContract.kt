@@ -30,6 +30,7 @@ data class MainUiState(
     val isRunning: Boolean = false,
     val isTesting: Boolean = false,
     val smartConnecting: Boolean = false,
+    val autoStop: AutoStop = AutoStop.IDLE,
     val connectionFailed: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
@@ -56,6 +57,7 @@ sealed interface MainAction {
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
     data object SmartConnect : MainAction
+    data object AutoButton : MainAction
     data object TestCurrentServer : MainAction
     data object TestAllServers : MainAction
     data object TestRealAllServers : MainAction
