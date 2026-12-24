@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,10 +12,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -54,15 +57,17 @@ internal fun ProductAutoConnection(
             .padding(start = 18.dp, top = 70.dp, end = 18.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val taps = remember { AutoButtonTaps() }
+        // Keep only the last successful frame while Coil decodes the next color off the UI thread.
+        var lastFrame by remember { mutableStateOf<Painter?>(null) }
         AsyncImage(
             model = artwork,
+            placeholder = lastFrame,
+            error = lastFrame,
+            onSuccess = { lastFrame = it.painter },
             contentDescription = stringResource(if (isRunning || isConnecting) R.string.acc_stop else R.string.acc_start),
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(238.dp).clip(CircleShape)
-                .clickable(role = Role.Button) {
-                    if (taps.accept(SystemClock.uptimeMillis())) onToggle()
-                },
+                .clickable(role = Role.Button, onClick = onToggle),
         )
         Text(
             if (status == R.string.product_connecting && connectingMessage != null) {
@@ -99,17 +104,5 @@ internal fun ProductAutoConnection(
             )
         }
         subscription()
-    }
-}
-
-/** Local to the visible Auto button. Repeated taps must not cancel a start before its first frame. */
-internal class AutoButtonTaps {
-    private var acceptedAt: Long? = null
-
-    fun accept(now: Long): Boolean {
-        val previous = acceptedAt
-        if (previous != null && now - previous < 500L) return false
-        acceptedAt = now
-        return true
     }
 }

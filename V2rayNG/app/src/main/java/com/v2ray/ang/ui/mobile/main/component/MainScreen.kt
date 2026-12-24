@@ -51,6 +51,7 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
+import com.v2ray.ang.ui.mobile.main.AutoStop
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -291,10 +292,12 @@ fun MainScreen(
                 if (!manualMode) {
                     val selectedGroup = groups.firstOrNull { it.id == uiState.selectedGroupId }
                     val usage = selectedGroup?.usageInfo
+                    val stopping = uiState.autoStop != AutoStop.IDLE
                     ProductAutoConnection(
-                        isRunning = isRunning,
-                        isConnecting = connecting,
+                        isRunning = isRunning && !stopping,
+                        isConnecting = if (stopping) uiState.autoStop == AutoStop.RECONNECT else connecting,
                         connectingMessage = when {
+                            stopping -> null
                             connectingStatus?.message == stringResource(R.string.action_smart_connect) && !isRunning -> stringResource(R.string.product_ping_testing)
                             else -> connectingStatus?.message?.takeIf { isRunning && it.isNotBlank() }
                         },
@@ -302,8 +305,8 @@ fun MainScreen(
                         subscriptionEnded = expiredProfileSelected,
                         selectedServerName = selectedServerName,
                         pingText = autoPingText,
-                        canTestPing = canTestPing,
-                        onToggle = { onAction(MainAction.SmartConnect) },
+                        canTestPing = canTestPing && !stopping,
+                        onToggle = { onAction(MainAction.AutoButton) },
                         onTestPing = { onAction(MainAction.TestCurrentServer) },
                         modifier = Modifier.weight(1f)
                             .padding(bottom = innerPadding.calculateBottomPadding()),

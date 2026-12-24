@@ -29,6 +29,8 @@ import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.handler.AngConfigManager
+import com.v2ray.ang.ui.mobile.main.AutoStop
+import com.v2ray.ang.ui.mobile.main.AutoStopWait
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
 import com.v2ray.ang.ui.mobile.main.MainStatus
@@ -225,7 +227,10 @@ class MainViewModel(
                 _uiState.update { it.copy(selectedGuid = getSelectServer()) }
                 updateRunningState(true, clearTestingText = false)
             }
-            MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
+            MainServiceEvent.StateNotRunning -> {
+                updateRunningState(false, clearTestingText = false)
+                autoStopWait.notRunning()
+            }
             MainServiceEvent.StateStartSuccess -> {
                 val measureOnConnect = uiState.value.status == MainStatus.Connecting(getString(R.string.action_smart_connect))
                 _uiState.update { it.copy(selectedGuid = getSelectServer()) }
@@ -248,6 +253,7 @@ class MainViewModel(
             MainServiceEvent.StateStopSuccess -> {
                 updateRunningState(false)
                 updateSmartConnect(false)
+                autoStopWait.stopped()
             }
             is MainServiceEvent.MeasureDelayResult -> {
                 // PattNG: the delay, then the IP lookup, of this request only; a late reply to an older one changes nothing.
@@ -435,6 +441,7 @@ class MainViewModel(
             MainAction.Exit,
             MainAction.ToggleService,
             MainAction.SmartConnect,
+            MainAction.AutoButton,
             MainAction.TestCurrentServer,
             MainAction.ImportQRcode,
             MainAction.ImportConfigLocal,
@@ -1288,6 +1295,15 @@ class MainViewModel(
             if (state.locateTarget == target) state.copy(locateTarget = null) else state
         }
     }
+
+    private val autoStopWait = AutoStopWait()
+
+    internal fun setAutoStop(phase: AutoStop) {
+        _uiState.update { it.copy(autoStop = phase) }
+    }
+
+    internal suspend fun awaitAutoStop(stop: () -> Unit, awaitCleanup: suspend () -> Unit): Boolean =
+        autoStopWait.run(stop, ::queryServiceState, awaitCleanup)
 
     private var connectionFailureResetJob: Job? = null
 
