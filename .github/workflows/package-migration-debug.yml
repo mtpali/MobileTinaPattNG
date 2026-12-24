@@ -46,12 +46,12 @@ jobs:
             product: MobileTina
             label: فیلترشکن
             package: com.pattng.mobiletina
-            sha: 25d8bc81c9fc37c4e7958cfa3552f5bc8bdcc950
+            sha: 5d5f8c6b775f808155ccfa86d7ce6bdeb4b4c90a
           - edition: alimtp
             product: AliMTP
             label: VPN
             package: com.pattng.alimtp
-            sha: 2b1157f1612b6de305044e238cc7a5a96c7741bf
+            sha: 74b56f8189ed5d46a7f7e1c1c459bd6b7541fbff
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -171,6 +171,7 @@ jobs:
             if [[ "$attempt" == 5 ]]; then exit 1; fi
             sleep $((attempt * 15))
           done
+          ./gradlew :app:testPlaystoreDebugUnitTest --tests "*AutoButtonTapsTest" --stacktrace
           ./gradlew \
             :app:compilePlaystoreDebugKotlin :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest \
             :app:assemblePlaystoreDebug :app:assembleFdroidDebug --stacktrace
