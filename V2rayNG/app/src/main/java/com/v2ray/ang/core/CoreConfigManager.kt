@@ -612,8 +612,8 @@ object CoreConfigManager {
      */
     internal fun trimOutboundsForSpeedtest(outbounds: List<V2rayConfig.OutboundBean>) {
         outbounds.forEach { outbound ->
-            // xdrive outbounds keep their mux: Xray-core refuses to load them without Mux.Cool.
-            if (outbound.streamSettings?.network != NetworkType.XDRIVE.type) outbound.mux = null
+            // xdrive outbounds keep their mux: Xray-core refuses to load them without Mux.
+            if (outbound.streamSettings?.network != NetworkType.XDRIVE.type) outbound.settings?.multiplex = null
             outbound.targetStrategy = null
         }
     }
@@ -1026,7 +1026,7 @@ object CoreConfigManager {
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
         rulesetItems?.forEach { key ->
-            if (key.enabled && key.outboundTag == tag && !key.domain.isNullOrEmpty()) {
+            if (key.appliesToAllApps && key.outboundTag == tag && !key.domain.isNullOrEmpty()) {
                 key.domain?.forEach {
                     domain.add(it)
                 }
@@ -1044,7 +1044,7 @@ object CoreConfigManager {
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
         rulesetItems?.forEach { key ->
-            if (key.enabled && !AppConfig.BUILTIN_OUTBOUND_TAGS.contains(key.outboundTag)
+            if (key.appliesToAllApps && !AppConfig.BUILTIN_OUTBOUND_TAGS.contains(key.outboundTag)
                 && !key.domain.isNullOrEmpty()
             ) {
                 key.domain?.forEach {
@@ -1109,7 +1109,6 @@ object CoreConfigManager {
                     tag = "dns-out",
                     settings = V2rayConfig.OutboundBean.OutSettingsBean(userLevel = 12),
                     streamSettings = null,
-                    mux = null
                 )
             )
         }
@@ -1138,10 +1137,15 @@ object CoreConfigManager {
      * proxy instead of leaking to (or being mis-resolved by) the local network resolver.
      * Independent of the local-DNS toggle, which is not exposed for root mode.
      */
-    private fun configureRootModeDns(v2rayConfig: V2rayConfig) {
-        if (!SettingsManager.isRootMode()) return
+    internal fun configureRootModeDns(
+        v2rayConfig: V2rayConfig,
+        rootMode: Boolean = SettingsManager.isRootMode(),
+    ) {
+        if (!rootMode) return
 
-        if (v2rayConfig.routing.rules.none { it.outboundTag == "dns-out" && it.port == "53" }) {
+        if (v2rayConfig.routing.rules.none {
+                it.outboundTag == "dns-out" && it.port == "53" && it.inboundTag?.contains("socks") == true
+            }) {
             v2rayConfig.routing.rules.add(
                 0,
                 V2rayConfig.RoutingBean.RulesBean(
@@ -1158,7 +1162,6 @@ object CoreConfigManager {
                     tag = "dns-out",
                     settings = V2rayConfig.OutboundBean.OutSettingsBean(userLevel = 12),
                     streamSettings = null,
-                    mux = null
                 )
             )
         }
@@ -1395,14 +1398,8 @@ object CoreConfigManager {
     private fun buildDnsHostsFromRoutingRules(configContext: CoreConfigContext): MutableMap<String, Any> {
         val hosts = mutableMapOf<String, Any>()
 
-        val blockDomains = configContext.routingDomainRules
-            .asSequence()
-            .filter { it.outboundTag == AppConfig.TAG_BLOCKED }
-            .flatMap { it.domain.asSequence() }
-            .toList()
-        if (blockDomains.isNotEmpty()) {
-            hosts.putAll(blockDomains.map { it to AppConfig.LOOPBACK })
-        }
+        // PattNG: a domain the routing blocks gets no host, as in PattN: the DNS answers it as any domain no rule names,
+        // and the routing alone blocks it. Upstream points it at 127.0.0.1 here.
 
         hosts[AppConfig.GOOGLEAPIS_CN_DOMAIN] = AppConfig.GOOGLEAPIS_COM_DOMAIN
         hosts[AppConfig.DNS_ALIDNS_DOMAIN] = AppConfig.DNS_ALIDNS_ADDRESSES
@@ -1445,7 +1442,8 @@ object CoreConfigManager {
         validateRegion: Boolean,
     ) {
         if (!validateRegion
-            || configContext.routingRegion.isNullOrBlank()) {
+            || configContext.routingRegion.isNullOrBlank()
+        ) {
             return
         }
 
@@ -1667,6 +1665,14 @@ object CoreConfigManager {
         }
     }
 
+    internal fun buildUserRule(item: RulesetItem, resolveUids: (List<String>) -> List<String>): V2rayConfig.RoutingBean.RulesBean? {
+        val rule = JsonUtil.fromJson(JsonUtil.toJson(item), V2rayConfig.RoutingBean.RulesBean::class.java) ?: return null
+        val packages = item.process.orEmpty()
+        // Dropping only the process condition would apply the remaining conditions to every app.
+        if (packages.isNotEmpty()) rule.process = resolveUids(packages).ifEmpty { return null }
+        return rule
+    }
+
     /**
      * Convert one rule item and append it to routing rules.
      */
@@ -1676,28 +1682,18 @@ object CoreConfigManager {
         v2rayConfig: V2rayConfig,
         policyGroupBalancerTags: Map<String, String>
     ) {
-        val context = configContext.context
         if (item == null || !item.enabled) {
             return
         }
 
-        val rule = JsonUtil.fromJson(JsonUtil.toJson(item), V2rayConfig.RoutingBean.RulesBean::class.java) ?: return
+        val rule = buildUserRule(item) { packages ->
+            if (SettingsManager.canUseProcessRouting()) PackageUidResolver.packageNamesToUids(configContext.context, packages)
+            else emptyList()
+        } ?: return
 
         // Use the optional compact database only when it is actually present.
         rule.ip?.let { ipList ->
-            rule.ip = ArrayList(GeoIpRuleResolver.resolve(ipList, compactGeoIpAvailable(context)))
-        }
-
-        if (SettingsManager.canUseProcessRouting()) {
-            // Convert process package names to UIDs
-            rule.process?.let { processList ->
-                if (processList.isNotEmpty()) {
-                    val uids = PackageUidResolver.packageNamesToUids(context, processList)
-                    rule.process = uids.ifEmpty { null }
-                }
-            }
-        } else {
-            rule.process = null
+            rule.ip = ArrayList(GeoIpRuleResolver.resolve(ipList, compactGeoIpAvailable(configContext.context)))
         }
 
         val outboundTag = rule.outboundTag

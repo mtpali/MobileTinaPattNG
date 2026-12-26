@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -19,21 +18,17 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.dto.GroupMapItem
-import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
-import com.v2ray.ang.ui.tv.compose.DpadReorderDirection
 import com.v2ray.ang.ui.tv.compose.DpadReorderItem
 import com.v2ray.ang.ui.tv.compose.TvIconButton
 import com.v2ray.ang.ui.tv.compose.TvReorderableItem
@@ -43,14 +38,15 @@ import com.v2ray.ang.ui.tv.compose.dpadFocusOutline
 import com.v2ray.ang.ui.tv.compose.dpadLongPressToMove
 import com.v2ray.ang.ui.tv.compose.dpadOrderedFocusNavigation
 import com.v2ray.ang.ui.tv.compose.dpadRowActionNavigation
+import com.v2ray.ang.ui.tv.compose.dpadShortClickable
 import com.v2ray.ang.ui.tv.compose.dpadVerticalFocusNavigation
 import com.v2ray.ang.ui.tv.compose.keepDpadReorderItemVisible
 import com.v2ray.ang.ui.tv.compose.rememberDpadFocusTargets
 import com.v2ray.ang.ui.tv.compose.rememberLazyDpadFocus
 import com.v2ray.ang.ui.tv.compose.rememberSyncedDpadReorderState
 import com.v2ray.ang.ui.tv.compose.requestFocusWhenReady
-import com.v2ray.ang.ui.tv.compose.twoColumnDpadReorderTarget
 import com.v2ray.ang.ui.tv.compose.verticalDpadReorderTarget
+import com.v2ray.ang.vm.MainViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -60,7 +56,7 @@ private class ProfileRowFocus(actions: List<ProfileRowAction>) {
     val order = listOf(row) + buttons.values
 }
 
-internal data class ProfileReveal(val generation: Int, val guid: String, val doubleColumn: Boolean)
+internal data class ProfileReveal(val generation: Int, val guid: String)
 
 internal fun focusAfterProfileRemoval(keys: List<String>, guid: String): String? {
     val index = keys.indexOf(guid)
@@ -88,18 +84,18 @@ internal fun TvProfileGroup(
     val groupStateFlow = remember(mainViewModel, group.id) { mainViewModel.serverGroupState(group.id) }
     val groupState by groupStateFlow.collectAsStateWithLifecycle()
     val rows = groupState.rows
-    val doubleColumn = uiState.doubleColumnDisplay
-    val rowActions = if (doubleColumn) gridProfileActions else singleColumnProfileActions
+    val rowActions = singleColumnProfileActions
     val keys = remember(rows) { rows.map { it.guid } }
-    val targets = key(doubleColumn) { rememberDpadFocusTargets(keys) { ProfileRowFocus(rowActions) } }
-    val requestFocus = rememberLazyDpadFocus(keys.map { targets.getValue(it).order }) {
-        if (doubleColumn) scroll.grid.scrollToItem(it) else scroll.list.scrollToItem(it)
+    val targets = rememberDpadFocusTargets(keys) { ProfileRowFocus(rowActions) }
+    val focusRows = remember(keys, targets) { keys.map { targets.getValue(it).order } }
+    val requestFocus = rememberLazyDpadFocus(focusRows) {
+        scroll.list.scrollToItem(it)
     }
     val latestKeys by rememberUpdatedState(keys)
     if (focusToRestore is TvMainFocusTarget.Profile || focusToRestore is TvMainFocusTarget.AfterRemoval) {
         val window = LocalWindowInfo.current
         val onHandled by rememberUpdatedState(onFocusRestored)
-        LaunchedEffect(focusToRestore, keys, doubleColumn) {
+        LaunchedEffect(focusToRestore, keys) {
             snapshotFlow { window.isWindowFocused }.first { it }
             withFrameNanos { }
             mainViewModel.awaitInitialProfilePage()
@@ -111,39 +107,35 @@ internal fun TvProfileGroup(
                     val removed = withTimeoutOrNull(2_000) { snapshotFlow { origin.guid !in latestKeys }.first { it } } == true
                     if (removed) focusToRestore.neighbor?.let { TvMainFocusTarget.Profile(it) } else origin
                 }
+
                 else -> return@LaunchedEffect
             }
             val index = profile?.let { keys.indexOf(it.guid) } ?: -1
             // Group data may be ready before the corresponding rows have been composed.
             if (index < 0 && profile != null && groupStateFlow.value.rows.any { it.guid == profile.guid }) return@LaunchedEffect
             val focus = profile?.let { targets[it.guid] }
-            val action = profile?.action?.let { profileReturnAction(it, doubleColumn) }
+            val action = profile?.action?.let { profileReturnAction(it) }
             val target = action?.let { focus?.buttons?.get(it) } ?: focus?.row
             val restored = target != null && (target.requestFocus() || run {
-                scroll.reveal(index, doubleColumn)
+                scroll.reveal(index)
                 requestFocusWhenReady(target)
             })
             if (restored) {
-                uiState.selectedGuid?.let { lastReveals[group.id] = ProfileReveal(revealGeneration, it, doubleColumn) }
+                uiState.selectedGuid?.let { lastReveals[group.id] = ProfileReveal(revealGeneration, it) }
             }
             onHandled(focusToRestore, restored)
         }
     } else if (revealActiveProfile) {
-        RevealSelectedProfile(group.id, scroll, revealGeneration, uiState.selectedGuid, rows, doubleColumn, lastReveals)
+        RevealSelectedProfile(group.id, scroll, revealGeneration, uiState.selectedGuid, rows, lastReveals)
     }
     val canReorder = groupState.canReorder(group.id, uiState.searchQuery)
     val reorder = if (canReorder) rememberSyncedDpadReorderState(keys) { key, index ->
         val guid = key as? String ?: return@rememberSyncedDpadReorderState
         if (index >= 0) {
-            if (doubleColumn) scroll.grid.keepDpadReorderItemVisible(guid, index)
-            else scroll.list.keepDpadReorderItemVisible(guid, index)
+            scroll.list.keepDpadReorderItemVisible(guid, index)
         }
         targets[guid]?.row?.requestFocus()
     } else null
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val moveTarget: (Int, DpadReorderDirection) -> Int = if (doubleColumn) {
-        { index, direction -> twoColumnDpadReorderTarget(index, direction, isRtl) }
-    } else ::verticalDpadReorderTarget
 
     TvProfileCollection(
         group, groupState, uiState, scroll,
@@ -151,47 +143,44 @@ internal fun TvProfileGroup(
         onAction,
         itemModifier = { guid -> if (reorder?.isMoving(guid) == true) Modifier.zIndex(1f) else Modifier }
     ) { index, row, dragScope, dragging ->
-            val stride = if (doubleColumn) 2 else 1
-            fun targetAt(position: Int) = keys.getOrNull(position)?.let(targets::get)
-            val leadingColumn = !doubleColumn || index % 2 == 0
-            val reorderItem = reorder?.let {
-                DpadReorderItem(it, row.guid, index, rows.size, moveTarget) { _, destination ->
-                    // Remote repeats may arrive before the rendered order has caught up.
-                    groupStateFlow.value.rows.getOrNull(destination)?.let { target ->
-                        onAction(MainAction.MoveServer(group.id, row.guid, target.guid))
-                    }
+        fun targetAt(position: Int) = keys.getOrNull(position)?.let(targets::get)
+        val reorderItem = reorder?.let {
+            DpadReorderItem(it, row.guid, index, rows.size, ::verticalDpadReorderTarget) { _, destination ->
+                // Remote repeats may arrive before the rendered order has caught up.
+                groupStateFlow.value.rows.getOrNull(destination)?.let { target ->
+                    onAction(MainAction.MoveServer(group.id, row.guid, target.guid))
                 }
             }
-            val renderRow = @Composable {
-                TvProfileRow(
-                    row = row,
-                    selected = row.guid == uiState.selectedGuid,
-                    current = targets.getValue(row.guid),
-                    above = targetAt(index - stride),
-                    below = targetAt(index + stride),
-                    nextColumn = if (doubleColumn && leadingColumn) targetAt(index + 1)?.row else null,
-                    requestFocus = requestFocus,
-                    onPrevious = {
-                        val previousColumn = if (leadingColumn) null else targetAt(index - 1)?.buttons?.get(ProfileRowAction.More)
-                        if (previousColumn != null) requestFocus(previousColumn) else onOpenDrawer(TvMainFocusTarget.Profile(row.guid))
-                    },
-                    onUpFromFirstRow = {
-                        onUpFromFirstRow?.invoke() ?: false
-                    },
-                    onBackToToolbar = onBackToToolbar,
-                    reorderItem = reorderItem,
-                    onSelect = { onAction(MainAction.SelectServer(row.guid)) },
-                    onAction = { action ->
-                        val neighbor = if (action == ProfileRowAction.Delete || action == ProfileRowAction.More) {
-                            focusAfterProfileRemoval(latestKeys, row.guid)
-                        } else null
-                        dialogs.profileAction(action, row, neighbor)
-                    }
-                )
-            }
-            if (dragScope == null) renderRow()
-            else TvReorderableItem(dragScope, dragging, reorder?.isMoving(row.guid) == true, renderRow)
         }
+        val renderRow = @Composable {
+            TvProfileRow(
+                row = row,
+                selected = row.guid == uiState.selectedGuid,
+                current = targets.getValue(row.guid),
+                above = targetAt(index - 1),
+                below = targetAt(index + 1),
+                requestFocus = requestFocus,
+                onPrevious = {
+                    onOpenDrawer(TvMainFocusTarget.Profile(row.guid))
+                },
+                onUpFromFirstRow = {
+                    onUpFromFirstRow?.invoke() ?: false
+                },
+                onBackToToolbar = onBackToToolbar,
+                reorderItem = reorderItem,
+                ignoreLongPress = group.id.isEmpty(),
+                onSelect = { onAction(MainAction.SelectServer(row.guid)) },
+                onAction = { action ->
+                    val neighbor = if (action == ProfileRowAction.Delete || action == ProfileRowAction.More) {
+                        focusAfterProfileRemoval(latestKeys, row.guid)
+                    } else null
+                    dialogs.profileAction(action, row, neighbor)
+                }
+            )
+        }
+        if (dragScope == null) renderRow()
+        else TvReorderableItem(dragScope, dragging, reorder?.isMoving(row.guid) == true, renderRow)
+    }
 }
 
 @Composable
@@ -201,17 +190,16 @@ private fun RevealSelectedProfile(
     revealGeneration: Int,
     selectedGuid: String?,
     rows: List<ServerRowUiModel>,
-    doubleColumn: Boolean,
     lastReveals: MutableMap<String, ProfileReveal>
 ) {
     val latestRows by rememberUpdatedState(rows)
-    LaunchedEffect(scroll, revealGeneration, selectedGuid, doubleColumn) {
+    LaunchedEffect(scroll, revealGeneration, selectedGuid) {
         if (selectedGuid == null) return@LaunchedEffect
-        val reveal = ProfileReveal(revealGeneration, selectedGuid, doubleColumn)
+        val reveal = ProfileReveal(revealGeneration, selectedGuid)
         // Returning to an already revealed group must not reset its scroll position.
         if (lastReveals[groupId] == reveal) return@LaunchedEffect
         val index = snapshotFlow { latestRows.indexOfFirst { it.guid == selectedGuid } }.first { it >= 0 }
-        scroll.reveal(index, doubleColumn)
+        scroll.reveal(index)
         lastReveals[groupId] = reveal
     }
 }
@@ -223,17 +211,18 @@ private fun TvProfileRow(
     current: ProfileRowFocus,
     above: ProfileRowFocus?,
     below: ProfileRowFocus?,
-    nextColumn: FocusRequester?,
     requestFocus: (FocusRequester) -> Boolean,
     onPrevious: () -> Unit,
     onUpFromFirstRow: () -> Boolean,
     onBackToToolbar: () -> Unit,
     reorderItem: DpadReorderItem?,
+    ignoreLongPress: Boolean,
     onSelect: () -> Unit,
     onAction: (ProfileRowAction) -> Unit
 ) {
     val moving = reorderItem?.let { it.state.isMoving(row.guid) } == true
-    val decoration = Modifier.dpadFocusOutline(focusRequester = current.row, showFocus = !moving)
+    val decoration = Modifier
+        .dpadFocusOutline(focusRequester = current.row, showFocus = !moving)
         .dpadBackNavigation(enabled = !moving, onBack = onBackToToolbar)
     val interaction = Modifier
         .dpadOrderedFocusNavigation(current.row, current.order, onBeforeFirst = onPrevious)
@@ -242,8 +231,11 @@ private fun TvProfileRow(
             onMoveDown = { below?.row?.let(requestFocus) ?: true }
         )
         .then(
-            if (reorderItem == null) Modifier.dpadClickable(onClick = onSelect)
-            else Modifier.dpadLongPressToMove(item = reorderItem, onClick = onSelect)
+            when {
+                reorderItem != null -> Modifier.dpadLongPressToMove(reorderItem, onClick = onSelect)
+                ignoreLongPress -> Modifier.dpadShortClickable(onSelect)
+                else -> Modifier.dpadClickable(onSelect)
+            }
         )
     Column {
         TvProfileRowLayout(
@@ -258,7 +250,6 @@ private fun TvProfileRow(
                     val next = below?.buttons?.get(action)
                     val navigation = Modifier.dpadRowActionNavigation(
                         target, current.order, previous, next, requestFocus,
-                        onAfterLast = nextColumn?.takeIf { action == ProfileRowAction.More }?.let { column -> { requestFocus(column) } }
                     )
                     TvIconButton(
                         painterResource(action.icon), stringResource(action.label), { onAction(action) },

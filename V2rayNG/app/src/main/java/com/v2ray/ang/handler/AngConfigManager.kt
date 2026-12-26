@@ -13,7 +13,6 @@ import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
-import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.dto.entities.isSubscriptionRetirementMarker
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isNotNullEmpty
@@ -29,6 +28,7 @@ import com.v2ray.ang.fmt.V2rayNFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.fmt.VmessFmt
 import com.v2ray.ang.fmt.WireguardFmt
+import com.v2ray.ang.util.Base64Util
 import com.v2ray.ang.util.MobileTinaImportNormalizer
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
@@ -203,7 +203,7 @@ object AngConfigManager {
             val normalizedServer = MobileTinaImportNormalizer.normalize(server)
             var markerImported = false
             val recordMarker = { markerImported = true }
-            var count = parseBatchConfig(Utils.decode(normalizedServer), subid, append, generation, onMarkerSaved = recordMarker)
+            var count = parseBatchConfig(Base64Util.decode(normalizedServer), subid, append, generation, onMarkerSaved = recordMarker)
             if (count <= 0) {
                 count = parseBatchConfig(normalizedServer, subid, append, generation, onMarkerSaved = recordMarker)
             }
@@ -220,7 +220,7 @@ object AngConfigManager {
                     return ProfileImportResult(importedExpiry = true)
                 }
                 val customExpiry = CustomSubscriptionExpiry.parse(normalizedServer)
-                    ?: CustomSubscriptionExpiry.parse(Utils.decode(normalizedServer))
+                    ?: CustomSubscriptionExpiry.parse(Base64Util.decode(normalizedServer))
                 if (customExpiry != null) {
                     MmkvManager.withDataGeneration(generation) {
                         MmkvManager.updateCustomExpiry(group, customExpiry)
@@ -232,7 +232,7 @@ object AngConfigManager {
 
             var countSub = parseBatchSubscription(normalizedServer, generation)
             if (countSub <= 0) {
-                countSub = parseBatchSubscription(Utils.decode(normalizedServer), generation)
+                countSub = parseBatchSubscription(Base64Util.decode(normalizedServer), generation)
             }
             if (count > 0 || countSub > 0) MmkvManager.clearAppliedImportedExpiry(generation)
             if (countSub > 0) {
@@ -281,7 +281,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseBatchConfig(
+    internal fun parseBatchConfig(
         servers: String?, subid: String, append: Boolean, generation: Long, expectedSubscriptionUrl: String? = null,
         onMarkerSaved: (() -> Unit)? = null,
     ): Int {
@@ -331,7 +331,7 @@ object AngConfigManager {
      * Commits parsed profiles before removing the profiles they replace.
      *
      * @param configs The parsed profiles to save.
-     * @param subid The subscription ID.
+     * @param subid The subscription ID; blank for an import without a subscription, which replaces nothing.
      * @param append Whether to append to the existing server list.
      */
     private fun commitProfiles(
@@ -356,7 +356,7 @@ object AngConfigManager {
                 return@withDataGeneration false
             }
             MmkvManager.saveServerProfiles(
-                keyToProfile, rawConfigs, subid, append, preserveUnchanged = expectedSubscriptionUrl != null,
+                keyToProfile, rawConfigs, subid, append || subid.isBlank(), preserveUnchanged = expectedSubscriptionUrl != null,
             )
             if (onMarkerSaved != null && configs.any { it.profile.isSubscriptionRetirementMarker() }) onMarkerSaved()
             true
@@ -560,53 +560,36 @@ object AngConfigManager {
             val proxyUsername = SettingsManager.getSocksUsername()
             val proxyPassword = SettingsManager.getSocksPassword()
 
-            // Account info (traffic, expiry, support link) the panel sends in the response headers.
-            var usageInfo: SubscriptionUsageInfo? = null
-            val captureUsageInfo: (Headers) -> Unit = { headers ->
-                usageInfo = SubscriptionInfoParser.parse(
-                    userInfo = headers["Subscription-Userinfo"],
-                    profileTitle = headers["Profile-Title"],
-                    supportUrl = headers["Support-Url"],
-                    webPageUrl = headers["Profile-Web-Page-Url"],
-                )
+            fun fetch(request: UrlContentRequest): NestedSubscription.Response? {
+                var headers = Headers.Builder().build()
+                val content = try {
+                    HttpUtil.getUrlContentWithUserAgent(request) { headers = it }
+                } catch (e: Exception) {
+                    // Exceptions from the HTTP stack may contain subscription credentials.
+                    val route = if (request.httpPort > 0) "proxy" else "direct"
+                    LogUtil.e(AppConfig.TAG, "Subscription ${it.guid} $route request failed: ${e.javaClass.simpleName}")
+                    return null
+                }
+                return content.takeIf { it.isNotBlank() }?.let { NestedSubscription.Response(it, headers) }
             }
 
-            var configText = try {
-                val httpPort = SettingsManager.getHttpPort()
-                HttpUtil.getUrlContentWithUserAgent(
-                    UrlContentRequest(
-                        url = url,
-                        userAgent = userAgent,
-                        requestHeaders = requestHeaders,
-                        timeout = 15000,
-                        httpPort = httpPort,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    ),
-                    captureUsageInfo
-                )
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
-                ""
-            }
-            if (configText.isEmpty()) {
-                configText = try {
-                    HttpUtil.getUrlContentWithUserAgent(
-                        UrlContentRequest(
-                            url = url,
-                            userAgent = userAgent,
-                            requestHeaders = requestHeaders
-                        ),
-                        captureUsageInfo
-                    )
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
-                    ""
-                }
-            }
-            if (configText.isEmpty()) {
-                return SubscriptionUpdateResult(failureCount = 1)
-            }
+            val response = NestedSubscription.resolve(
+                primary = UrlContentRequest(url = url, userAgent = userAgent, requestHeaders = requestHeaders),
+                permitted = { candidate -> it.subscription.allowInsecureUrl || Utils.isValidSubUrl(candidate) },
+            ) { request ->
+                fetch(request.copy(
+                    httpPort = SettingsManager.getHttpPort(),
+                    proxyUsername = proxyUsername,
+                    proxyPassword = proxyPassword,
+                )) ?: fetch(request)
+            } ?: return SubscriptionUpdateResult(failureCount = 1)
+            val configText = response.body
+            val usageInfo = SubscriptionInfoParser.parse(
+                userInfo = response.headers["Subscription-Userinfo"],
+                profileTitle = response.headers["Profile-Title"],
+                supportUrl = response.headers["Support-Url"],
+                webPageUrl = response.headers["Profile-Web-Page-Url"],
+            )
 
             val previousGuids = MmkvManager.decodeServerList(it.guid)
             val count = parseConfigViaSub(configText, it.guid, generation, it.subscription.url)
@@ -618,7 +601,6 @@ object AngConfigManager {
                 // wrote during the download; one removed meanwhile is not listed again, and the profiles just stored for
                 // it go with it.
                 val customExpiry = CustomSubscriptionExpiry.parse(configText)
-                    ?: CustomSubscriptionExpiry.parse(Utils.decode(configText))
                 val stored = MmkvManager.withDataGeneration(generation) {
                     if (MmkvManager.decodeSubscription(it.guid)?.url != it.subscription.url) {
                         return@withDataGeneration false
@@ -685,10 +667,7 @@ object AngConfigManager {
      * @return The number of configurations parsed.
      */
     private fun parseConfigViaSub(server: String?, subid: String, generation: Long, expectedUrl: String): Int {
-        var count = parseBatchConfig(Utils.decode(server), subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
-        if (count <= 0) {
-            count = parseBatchConfig(server, subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
-        }
+        var count = parseBatchConfig(server, subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
         if (count <= 0) {
             count = parseCustomConfigServer(server, subid, append = false, generation = generation, expectedSubscriptionUrl = expectedUrl)
         }

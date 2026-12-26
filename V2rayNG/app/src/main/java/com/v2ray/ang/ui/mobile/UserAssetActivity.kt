@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,6 +54,7 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.helper.QRCodeScanContract
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppDropdownMenuItems
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
@@ -91,6 +91,9 @@ class UserAssetActivity : HelperBaseComponentActivity() {
 
     private val viewModel: UserAssetViewModel by viewModels()
     private val extDir by lazy { File(Utils.userAssetPath(this)) }
+    private val qrScanner = registerForActivityResult(QRCodeScanContract()) { url ->
+        if (url != null) importAsset(url)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,7 +113,7 @@ class UserAssetActivity : HelperBaseComponentActivity() {
             onGeoSourceSelected = { value -> viewModel.setGeoFilesSource(value, extDir) },
             onAddFileClick = { showFileChooser() },
             onAddUrlClick = { startActivity(Intent(this, UserAssetUrlActivity::class.java)) },
-            onAddQrcodeClick = { importAssetFromQRcode() },
+            onAddQrcodeClick = { qrScanner.launch(Unit) },
             onDownloadClick = { viewModel.downloadGeoFilesAndRefresh(extDir) },
             onEditAsset = { guid ->
                 startActivity(Intent(this, UserAssetUrlActivity::class.java).putExtra("assetId", guid))
@@ -175,15 +178,6 @@ class UserAssetActivity : HelperBaseComponentActivity() {
     } catch (e: Exception) {
         LogUtil.e(AppConfig.TAG, "Failed to get cursor name", e)
         null
-    }
-
-    private fun importAssetFromQRcode(): Boolean {
-        launchQRCodeScanner { scanResult ->
-            if (scanResult != null) {
-                importAsset(scanResult)
-            }
-        }
-        return true
     }
 
     private fun importAsset(url: String?): Boolean {

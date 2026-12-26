@@ -184,6 +184,10 @@
     <string name="menu_item_add_file">Add files</string>
     <string name="menu_item_add_url">Add URL</string>
     <string name="menu_item_scan_qrcode">Scan QR code</string>
+    <string name="action_start_scan">Start scan</string>
+    <string name="action_stop_scan">Stop scan</string>
+    <string name="action_torch">Torch</string>
+    <string name="action_select_image">Select image</string>
     <string name="title_url" translatable="false">URL</string>
     <string name="menu_item_download_file">Download files</string>
     <string name="title_user_asset_add_url">Add asset URL</string>
@@ -212,6 +216,9 @@
     <string name="title_core_settings">Core Settings</string>
     <string name="title_vpn_settings">VPN Settings</string>
     <string name="title_pref_per_app_proxy">Per-app proxy</string>
+    <string name="action_info">Info</string>
+    <string name="acc_per_app_proxy_information">Per-app proxy information</string>
+    <string name="summary_pref_per_app_proxy">General: checked apps use the proxy, and unchecked apps connect directly;\nBypass mode: checked apps connect directly, and unchecked apps use the proxy.\nThe option to automatically select apps that should use the proxy is in the menu.</string>
     <string name="title_pref_is_booted">Connect after device boot</string>
     <string name="summary_pref_is_booted">Automatically connect to the selected server after the device starts. Android may restrict background starts.</string>
     <string name="title_system_vpn_settings">System VPN settings</string>
@@ -221,18 +228,20 @@
 
     <string name="subscription_updater_job_tips">بروزرسانی در پس‌زمینه انجام می‌شود و پیشرفت آن در اعلان نمایش داده می‌شود.</string>
     <string name="title_pref_auto_test_after_update_subscription">Auto test after updating subscription</string>
-    <string name="summary_pref_auto_test_after_update_subscription">Automated testing takes a long time. If enabled, the task will run in the background; otherwise, it will run on the current page.</string>
-    <string name="title_pref_auto_remove_invalid_after_test">Auto delete invalid config after testing</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">Test results may not be accurate; deleted config cannot be recovered.</string>
-    <string name="title_pref_auto_sort_after_test">Auto sort after testing</string>
-    <string name="summary_pref_auto_sort_after_test">Test results may not be accurate;</string>
+    <string name="summary_pref_auto_test_after_update_subscription">Automated testing takes a long time.</string>
+    <string name="title_pref_auto_remove_invalid_after_test">حذف خودکار کانفیگ غیرفعال</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">پس از تست، کانفیگ‌های غیرفعال حذف می‌شوند و قابل بازیابی نیستند.</string>
+    <string name="title_pref_auto_sort_after_test">مرتب سازی خودکار</string>
+    <string name="summary_pref_auto_sort_after_test">نتیجهٔ تست ممکن است دقیق نباشد.</string>
 
     <string name="title_mux_settings">Mux Settings</string>
-    <string name="title_pref_mux_enabled">Enable Mux</string>
-    <string name="summary_pref_mux_enabled">Faster, but it may cause unstable connectivity\nCustomize how to handle TCP, UDP and QUIC below</string>
-    <string name="title_pref_mux_concurrency">TCP connections (range -1 to 1024)</string>
-    <string name="title_pref_mux_xudp_concurrency">XUDP connections (range -1 to 1024)</string>
-    <string name="title_pref_mux_xudp_quic">Handling of QUIC in mux tunnel</string>
+    <string name="server_lab_mux_enabled">Enable Mux</string>
+    <string name="server_lab_summary_mux_enabled">Lowers handshake latency, but may reduce throughput for streaming, downloads, or speed tests</string>
+    <string name="server_lab_mux_max_inner_conns">TCP max inner connections</string>
+    <string name="server_lab_mux_max_reuse_times">TCP max reuse times</string>
+    <string name="server_lab_mux_xudp_max_inner_conns">XUDP max inner connections</string>
+    <string name="server_lab_mux_xudp_max_reuse_times">XUDP max reuse times</string>
+    <string name="server_lab_mux_xudp_proxy_udp443">Handling of UDP/443 in mux tunnel</string>
     <string-array name="mux_xudp_quic_entries">
         <item>reject</item>
         <item>allow</item>
@@ -319,8 +328,6 @@
     <string name="title_pref_append_http_proxy">Add HTTP proxy to VPN</string>
     <string name="summary_pref_append_http_proxy">Allow browsers and supported apps to use the HTTP proxy directly instead of the virtual network interface (Android 10+).</string>
 
-    <string name="title_pref_double_column_display">Use two-column layout</string>
-    <string name="summary_pref_double_column_display">Display the profile list in two columns to fit more content on screen.</string>
 
     <string name="title_pref_group_all_display">Show an "All" group tab</string>
     <string name="summary_pref_group_all_display">Combine profiles from every subscription group in one tab.</string>
@@ -351,7 +358,7 @@
     <string name="title_mode_help">Click me for more help</string>
     <string name="title_language">Language</string>
     <string name="title_ui_settings">UI settings</string>
-    <string name="title_pref_ui_mode_night">UI mode settings</string>
+    <string name="title_pref_ui_mode_night">حالت تاریک یا روشن</string>
     <string name="title_pref_dynamic_color">Enable dynamic color</string>
     <string name="summary_pref_dynamic_color">Only works on Android 12+ devices</string>
     <string name="title_pref_use_hev_tunnel">Use Hev TUN</string>
@@ -368,6 +375,7 @@
     <string name="title_logcat" translatable="false">Logcat</string>
     <string name="logcat_copy">Copy</string>
     <string name="logcat_clear">Clear</string>
+    <string name="logcat_update">Update</string>
     <string name="logcat_share">Share log</string>
     <string name="title_service_restart">Restart service</string>
     <string name="title_del_all_config">Delete configs</string>
@@ -375,6 +383,9 @@
     <string name="title_del_invalid_config">Delete invalid configs</string>
     <string name="title_export_all">Export configs to clipboard</string>
     <string name="title_sub_setting">Subscriptions</string>
+    <string name="action_add_subscription">Add subscription</string>
+    <string name="action_share">Share</string>
+    <string name="action_update_subscriptions">Update subscriptions</string>
     <string name="sub_setting_remarks">Remarks</string>
     <string name="sub_setting_url">Optional URL</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
@@ -436,6 +447,7 @@
     <string name="routing_settings_import_rulesets_from_qrcode">Import ruleset from QR code</string>
     <string name="routing_settings_export_rulesets_to_clipboard">Export ruleset to clipboard</string>
     <string name="routing_settings_locked">Locked; keep this rule when importing presets</string>
+    <string name="routing_settings_enable_rule">Enable rule</string>
     <string name="routing_settings_domain" translatable="false">domain</string>
     <string name="routing_settings_ip" translatable="false">ip</string>
     <string name="routing_settings_process">process (Package Name — only supported when using Xray TUN, routeOnly enabled, and Android 10+)</string>
@@ -579,6 +591,7 @@
     <string name="acc_stop">Stop service</string>
     <string name="acc_back">Back</string>
     <string name="acc_search">Search</string>
+    <string name="acc_invalid_field_value">Invalid value</string>
     <string name="acc_add">Add configuration</string>
     <string name="acc_more">More options</string>
     <string name="acc_selected_server">Selected</string>
@@ -609,6 +622,7 @@
     <string name="aether_lab_protocol">Protocol</string>
     <string name="aether_lab_transport">Transport</string>
     <string name="aether_lab_masque_sni">MASQUE SNI</string>
+    <string name="aether_hint_masque_sni">One name, a comma-separated list, or auto for Cloudflare\'s own names; a scan puts the name that answered first</string>
     <string name="aether_lab_scan_mode">Scan mode</string>
     <string name="aether_lab_obfuscation">Obfuscation</string>
     <string name="aether_lab_ip_version">IP version</string>
@@ -639,6 +653,8 @@
     <string name="aether_lab_wiw_inner">Inner hop</string>
     <string name="aether_hint_endpoint">Leave blank to scan</string>
     <string name="aether_hint_gool_peer">Leave blank for the endpoint WARP assigns</string>
+    <string name="aether_lab_nat64" translatable="false">NAT64</string>
+    <string name="aether_hint_nat64">How WireGuard reaches its endpoint. Default: through a public NAT64 in NL, GB, FI or US that the exit location allows, whose country becomes the exit. off dials it directly; or name countries (NL,GB) or IPv6 /96 prefixes</string>
     <string name="aether_action_scan">Scan for an endpoint</string>
     <string name="aether_action_scanning">Scanning…</string>
     <string name="aether_scan_success">نقطهٔ اتصال پیدا شد</string>
@@ -657,11 +673,16 @@
     <string name="aether_listen_port_shared">The Aether command tells the core to listen on %1$d with two of its listeners (a listener the command leaves out still listens: the one the app dials on the Aether listen port, any other on the core\'s default, 1819, 1820 or 1821); give each listener a port of its own</string>
     <string name="aether_lab_psiphon">Psiphon</string>
     <string name="aether_lab_psiphon_mode">Psiphon connection</string>
+    <string name="aether_lab_psiphon_tactics">Psiphon tactics</string>
+    <string name="aether_hint_psiphon_tactics">Settings Psiphon fetches for your network before it connects. Automatic leaves them off, as Psiphon always runs behind a proxy here</string>
     <string name="aether_lab_psiphon_cdn_ips">CDN fronting IPs</string>
     <string name="aether_lab_psiphon_cdn_sni">CDN fronting server names</string>
     <string name="aether_hint_psiphon_list">Comma-separated; leave blank for the built-in list</string>
     <string name="aether_lab_psiphon_region">Exit country</string>
     <string name="aether_psiphon_region_any">Any country</string>
+    <string name="aether_lab_handshake_via">Handshake through Psiphon</string>
+    <string name="aether_handshake_via_off">Off</string>
+    <string name="aether_hint_handshake_via">Psiphon in this country makes the HTTP/3 handshake; the connection then moves to your line at full speed, and WARP\'s exit stays in that country. Psiphon there has to reach the Cloudflare node your line reaches (from Iran, DE does). Connecting takes longer</string>
     <string name="aether_lab_psiphon_bundled_list">Start from the bundled server list</string>
     <string name="aether_hint_psiphon_bundled_list">On: Psiphon dials the servers in psiphon_servers.dat at once and fetches a fresh list only when they fail. Off: it fetches a fresh list before its first connection, so the list must be reachable, as it is behind WARP</string>
     <string name="aether_action_clear_psiphon">Clear Psiphon data</string>
@@ -686,13 +707,14 @@
     <string name="aether_lab_ech_domain">ECH domain</string>
     <string name="aether_invalid_ech_dns">The ECH DNS must be udp://IP, tcp://IP or the https:// address of a DNS-over-HTTPS server</string>
     <string name="aether_invalid_ech_domain">The ECH domain must be a domain name, such as cloudflare-ech.com</string>
-    <string name="aether_invalid_masque_sni">The MASQUE SNI must be a domain name, such as www.cloudflare.com</string>
+    <string name="aether_invalid_masque_sni">The MASQUE SNI must be a domain name such as chatgpt.com, a comma-separated list of them, or auto</string>
     <string name="aether_lab_dns">DNS inside the tunnel</string>
     <string name="aether_hint_dns">Comma-separated; leave blank for 1.1.1.1 and 1.0.0.1</string>
     <string name="aether_invalid_dns">Write resolver addresses such as 1.1.1.1 or 10.0.0.1:5353, separated by commas</string>
     <string name="aether_lab_exit_loc">Exit location</string>
     <string name="aether_hint_exit_loc">DE,SE allows only those; !IR,RU refuses those; blank accepts any</string>
     <string name="aether_invalid_exit_loc">Write two-letter country codes separated by commas, with a leading ! to refuse them</string>
+    <string name="aether_invalid_nat64">NAT64 takes off, the countries NL, GB, FI and US, or IPv6 /96 prefixes, separated by commas</string>
     <string name="aether_lab_tor_relays">Bridge sources</string>
     <string name="aether_lab_other_settings">Other settings</string>
     <string name="aether_lab_command">Aether command</string>
@@ -738,6 +760,8 @@
     <string name="aether_keys_lab_enroll_address">API address</string>
     <string name="aether_keys_hint_ech">Hides the server name of the calls to the WARP API; without a usable ECH key, no WARP key is requested</string>
     <string name="aether_lab_fingerprint">Fingerprint</string>
+    <string name="aether_lab_opener">Opener</string>
+    <string name="aether_hint_opener">Sent ahead of every HTTP/3 handshake, so that a network that cuts unknown UDP flows lets it through like a call</string>
     <string name="aether_keys_invalid_enroll_address">The API address must be an IP address or a domain name, with or without a port, such as 188.114.97.6:443 or [2606:4700::1]:8443</string>
     <string name="aether_keys_lab_api_sni">API server name (SNI)</string>
     <string name="aether_keys_lab_api_host">API host</string>
@@ -796,6 +820,17 @@
         <item>Automatic</item>
         <item>CDN fronting only</item>
         <item>Direct only</item>
+    </string-array>
+    <string-array name="aether_opener_entries">
+        <item>Automatic</item>
+        <item>STUN</item>
+        <item>QUIC v2</item>
+        <item>Off</item>
+    </string-array>
+    <string-array name="aether_psiphon_tactics_entries">
+        <item>Automatic</item>
+        <item>Off</item>
+        <item>On</item>
     </string-array>
     <string-array name="aether_tor_entries">
         <item>Off</item>
@@ -872,4 +907,5 @@
     <string name="product_reset_failed" translatable="false">پاک‌سازی اشتراک‌ها و کانفیگ‌ها انجام نشد.</string>
     <string name="product_imported_profiles" translatable="false">Developed By ALI MTP</string>
     <string name="title_del_invalid_config_count">تعداد %1$d کانفیگ غیرفعال حذف شد</string>
+    <string name="imported_subscription_group" translatable="false">اشتراک %1$s</string>
 </resources>

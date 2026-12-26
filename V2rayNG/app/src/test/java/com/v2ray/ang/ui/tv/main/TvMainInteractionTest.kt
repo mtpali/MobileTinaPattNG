@@ -2,12 +2,10 @@ package com.v2ray.ang.ui.tv.main
 
 import androidx.compose.runtime.saveable.SaverScope
 import com.v2ray.ang.ui.tv.compose.DpadReorderActivation
-import com.v2ray.ang.ui.tv.compose.DpadReorderDirection
 import com.v2ray.ang.ui.tv.compose.DpadReorderState
 import com.v2ray.ang.ui.tv.compose.TvTextFieldRecoveryAction
 import com.v2ray.ang.ui.tv.compose.dpadRepeatReleaseGuardMillis
 import com.v2ray.ang.ui.tv.compose.tvTextFieldRecoveryAction
-import com.v2ray.ang.ui.tv.compose.twoColumnDpadReorderTarget
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -45,12 +43,10 @@ class TvMainInteractionTest {
 
     @Test
     fun profileReturnKeepsTheActionOrUsesTheEquivalentInTheNewLayout() {
-        assertEquals(ProfileRowAction.Share, profileReturnAction(ProfileRowAction.Share, doubleColumn = false))
-        assertEquals(ProfileRowAction.Edit, profileReturnAction(ProfileRowAction.Edit, doubleColumn = false))
-        assertEquals(ProfileRowAction.Delete, profileReturnAction(ProfileRowAction.Delete, doubleColumn = false))
-        assertEquals(ProfileRowAction.More, profileReturnAction(ProfileRowAction.More, doubleColumn = true))
-        assertEquals(ProfileRowAction.More, profileReturnAction(ProfileRowAction.Edit, doubleColumn = true))
-        assertEquals(ProfileRowAction.Edit, profileReturnAction(ProfileRowAction.More, doubleColumn = false))
+        assertEquals(ProfileRowAction.Share, profileReturnAction(ProfileRowAction.Share))
+        assertEquals(ProfileRowAction.Edit, profileReturnAction(ProfileRowAction.Edit))
+        assertEquals(ProfileRowAction.Delete, profileReturnAction(ProfileRowAction.Delete))
+        assertEquals(ProfileRowAction.Edit, profileReturnAction(ProfileRowAction.More))
     }
 
     @Test
@@ -101,14 +97,6 @@ class TvMainInteractionTest {
         assertEquals(DpadReorderActivation.Dropped, state.onDropRequest("profile"))
         assertEquals(DpadReorderActivation.None, state.onActivationKeyDown("profile", 0, false, 100, guard))
         assertEquals(DpadReorderActivation.Click, state.onActivationKeyUp("profile", 120, guard))
-    }
-
-    @Test
-    fun gridMovementFollowsMirroredColumns() {
-        assertEquals(1, twoColumnDpadReorderTarget(0, DpadReorderDirection.Right, isRtl = false))
-        assertEquals(0, twoColumnDpadReorderTarget(0, DpadReorderDirection.Right, isRtl = true))
-        assertEquals(1, twoColumnDpadReorderTarget(0, DpadReorderDirection.Left, isRtl = true))
-        assertEquals(0, twoColumnDpadReorderTarget(1, DpadReorderDirection.Right, isRtl = true))
     }
 
     @Test

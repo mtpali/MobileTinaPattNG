@@ -11,6 +11,7 @@ import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,14 +43,19 @@ import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MobileTinaResetManager
+import com.v2ray.ang.helper.QRCodeScanContract
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
-import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.CheckUpdateActivity
 import com.v2ray.ang.ui.mobile.LogcatActivity
-import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.PerAppProxyActivity
 import com.v2ray.ang.ui.mobile.RoutingSettingActivity
+import com.v2ray.ang.ui.mobile.SettingsActivity
+import com.v2ray.ang.ui.mobile.SubSettingActivity
+import com.v2ray.ang.ui.mobile.UserAssetActivity
+import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
+import com.v2ray.ang.ui.mobile.main.component.MainDestination
+import com.v2ray.ang.ui.mobile.main.component.MainScreen
 import com.v2ray.ang.ui.mobile.server.ProfileEditorResult
 import com.v2ray.ang.ui.mobile.server.ServerAetherActivity
 import com.v2ray.ang.ui.mobile.server.ServerCustomConfigActivity
@@ -64,16 +70,12 @@ import com.v2ray.ang.ui.mobile.server.ServerTrojanActivity
 import com.v2ray.ang.ui.mobile.server.ServerVlessActivity
 import com.v2ray.ang.ui.mobile.server.ServerVmessActivity
 import com.v2ray.ang.ui.mobile.server.ServerWireguardActivity
-import com.v2ray.ang.ui.mobile.SettingsActivity
-import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.ui.mobile.main.component.FirstUseNotice
-import com.v2ray.ang.ui.mobile.main.component.MainScreen
-import com.v2ray.ang.ui.mobile.SubSettingActivity
-import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.ui.tv.main.TvMainActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.readBytesLimited
+import com.v2ray.ang.vm.MainViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -87,6 +89,7 @@ private const val FIRST_USE_SYSTEM_DIALOG = "product_first_use_system_dialog"
 
 open class MainActivity : HelperBaseComponentActivity() {
     private var connectionActionGeneration = 0L
+    private val autoButton = AutoButtonTaps()
     private var smartPermissionPending = false
     private var resetConfirmationVisible by mutableStateOf(false)
     private var resetFailed by mutableStateOf(false)
@@ -120,6 +123,10 @@ open class MainActivity : HelperBaseComponentActivity() {
         MainViewModel.Factory(application)
     }
 
+    private val qrScanner = registerForActivityResult(QRCodeScanContract()) { text ->
+        if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
+    }
+
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode == RESULT_OK) startV2Ray()
@@ -130,7 +137,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             val pending = smartPermissionPending
             smartPermissionPending = false
             if (pending && it.resultCode == RESULT_OK && VpnService.prepare(this) == null) {
-                LauncherManager.startSmartService(this)
+                dispatchSmartStart()
             }
         }
 
@@ -152,7 +159,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             if (restartService || selectedProfileSaved) LauncherManager.restartService(this)
         }
 
-    private val settingsActivityLauncher =
+    protected val settingsActivityLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             val restartService = SettingsChangeManager.consumeRestartService()
             val refreshGroups = SettingsChangeManager.consumeSetupGroupTab()
@@ -247,6 +254,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     override fun onPause() {
+        cancelQueuedReconnect()
         subscriptionRefreshCheck?.cancel()
         offlineNoticeVisible = false
         super.onPause()
@@ -273,6 +281,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleImportIntent(intent)
     }
 
@@ -350,10 +359,17 @@ open class MainActivity : HelperBaseComponentActivity() {
             else -> Unit
         }
         when (action) {
-            MainAction.ToggleService -> handleFabAction()
-            MainAction.SmartConnect -> handleSmartConnect()
+            MainAction.AutoButton -> handleAutoButton()
+            MainAction.ToggleService -> {
+                cancelQueuedReconnect()
+                handleFabAction()
+            }
+            MainAction.SmartConnect -> {
+                cancelQueuedReconnect()
+                handleSmartConnect()
+            }
             MainAction.TestCurrentServer -> handleLayoutTestClick()
-            MainAction.ImportQRcode -> importQRcode()
+            MainAction.ImportQRcode -> qrScanner.launch(Unit)
             MainAction.ImportConfigLocal -> importConfigLocal()
             is MainAction.ImportManually -> importManually(action.type)
             MainAction.RestartService -> LauncherManager.restartServiceOrStart(this, ::requestServiceStart)
@@ -362,6 +378,7 @@ open class MainActivity : HelperBaseComponentActivity() {
                 LauncherManager.stopService(this)
                 finishAndRemoveTask()
             }
+
             is MainAction.SelectServer -> setSelectServer(action.guid)
             is MainAction.EditServer -> editServer(action.guid, action.profile)
             is MainAction.CopyDonationAddress -> copyDonationAddress(action.address)
@@ -424,7 +441,56 @@ open class MainActivity : HelperBaseComponentActivity() {
         }
     }
 
+    private fun handleAutoButton() {
+        val state = mainViewModel.uiState.value
+        when (autoButton.tap(SystemClock.uptimeMillis(), state.isRunning, state.autoStop)) {
+            AutoButtonTaps.Action.STOP -> stopFromAuto()
+            AutoButtonTaps.Action.QUEUE -> mainViewModel.setAutoStop(AutoStop.RECONNECT)
+            AutoButtonTaps.Action.UNQUEUE -> cancelQueuedReconnect()
+            AutoButtonTaps.Action.TOGGLE -> handleSmartConnect()
+            AutoButtonTaps.Action.IGNORE -> Unit
+        }
+    }
+
+    private fun cancelQueuedReconnect() {
+        if (mainViewModel.uiState.value.autoStop == AutoStop.RECONNECT) {
+            mainViewModel.setAutoStop(AutoStop.STOPPING)
+        }
+    }
+
+    private fun stopFromAuto() {
+        connectionActionGeneration++
+        lifecycleScope.launch {
+            mainViewModel.setAutoStop(AutoStop.STOPPING)
+            val ready = try {
+                mainViewModel.awaitAutoStop(
+                    stop = { LauncherManager.stopService(this@MainActivity) },
+                    awaitCleanup = {
+                        withContext(Dispatchers.IO) {
+                            while (MmkvManager.decodeSettingsBool(AppConfig.CACHE_SERVICE_RUNNING)) delay(50L)
+                        }
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                mainViewModel.setAutoStop(AutoStop.IDLE)
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.w(AppConfig.TAG, "Auto: waiting for tunnel shutdown failed", error)
+                false
+            }
+            val state = mainViewModel.uiState.value
+            mainViewModel.setAutoStop(AutoStop.IDLE)
+            if (!ready) {
+                mainViewModel.onAction(MainAction.RefreshServiceState)
+                if (state.autoStop == AutoStop.RECONNECT) mainViewModel.updateSmartConnect(false, failed = true)
+            } else if (state.autoStop == AutoStop.RECONNECT && !state.isRunning && !isFinishing && !isDestroyed) {
+                handleSmartConnect()
+            }
+        }
+    }
+
     private fun cancelSmartConnect() {
+        cancelQueuedReconnect()
         connectionActionGeneration++
         smartPermissionPending = false
         LauncherManager.cancelPendingSmartConnect(this)
@@ -439,14 +505,25 @@ open class MainActivity : HelperBaseComponentActivity() {
             cancelSmartConnect()
             return
         }
-        unlessSmartConnectWasCancelled {
-            val permission = if (SettingsManager.isVpnMode()) VpnService.prepare(this) else null
-            if (permission == null) {
-                LauncherManager.startSmartService(this)
-            } else {
-                smartPermissionPending = true
-                requestSmartVpnPermission.launch(permission)
-            }
+        // Only cancel a selection the daemon has announced. An idle tap can go straight
+        // to the idempotent START command without waiting for an ordered broadcast.
+        if (mainViewModel.uiState.value.status is MainStatus.Connecting) {
+            cancelSmartConnect()
+            return
+        }
+        connectionActionGeneration++
+        val permission = if (SettingsManager.isVpnMode()) VpnService.prepare(this) else null
+        if (permission == null) {
+            dispatchSmartStart()
+        } else {
+            smartPermissionPending = true
+            requestSmartVpnPermission.launch(permission)
+        }
+    }
+
+    private fun dispatchSmartStart() {
+        if (!LauncherManager.startSmartService(this)) {
+            mainViewModel.updateSmartConnect(false, failed = true)
         }
     }
 
@@ -519,14 +596,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             putExtra("subscriptionId", mainViewModel.uiState.value.selectedGroupId)
         }
         profileEditorLauncher.launch(intent)
-    }
-
-    private fun importQRcode() {
-        launchQRCodeScanner { scanResult ->
-            if (scanResult != null) {
-                mainViewModel.onAction(MainAction.ImportBatchConfig(scanResult))
-            }
-        }
     }
 
     private fun importConfigLocal() {

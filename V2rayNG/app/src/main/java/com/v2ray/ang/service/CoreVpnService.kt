@@ -76,7 +76,7 @@ class CoreVpnService : VpnService(), ServiceControl {
         }
         if (stopping) return START_NOT_STICKY
         if (smartConnect.consumeStartCommand(intent, { stopAllService() }) {
-                CoreServiceManager.isServiceRunning() && tun2SocksService?.isTun2SocksRunning() == true
+                smartVpnReady(isRunning && CoreServiceManager.isServiceRunning(), tun2SocksService)
             }) return if (CoreServiceManager.isServiceRunning()) START_STICKY else START_NOT_STICKY
         if (CoreServiceManager.isServiceRunning()) return START_STICKY
         // Always-on VPN restarts from OS deliver intent.action == SERVICE_INTERFACE or null intent.
@@ -391,6 +391,13 @@ class CoreVpnService : VpnService(), ServiceControl {
         LogUtil.w(AppConfig.TAG, "StartCore-VPN: unlockStart")
     }
 }
+
+/**
+ * The VPN is ready once its interface and core are up. The built-in Xray TUN has no HEV
+ * service to confirm, while an external HEV tunnel must still be running.
+ */
+internal fun smartVpnReady(coreAndInterfaceRunning: Boolean, tunnel: Tun2SocksControl?): Boolean =
+    coreAndInterfaceRunning && Tun2SocksControl.startMayGoOn(tunnel, Tun2SocksControl::isTun2SocksRunning)
 
 /**
  * PattNG: establishes the VPN interface through [establish], and when that fails while the interface takes IPv6,

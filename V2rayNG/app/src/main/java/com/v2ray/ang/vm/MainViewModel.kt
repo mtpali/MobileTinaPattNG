@@ -29,6 +29,8 @@ import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.handler.AngConfigManager
+import com.v2ray.ang.ui.mobile.main.AutoStop
+import com.v2ray.ang.ui.mobile.main.AutoStopWait
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
 import com.v2ray.ang.ui.mobile.main.MainStatus
@@ -113,7 +115,6 @@ class MainViewModel(
             selectedGroupId = getSelectedSubscriptionId(),
             selectedGuid = getSelectServer(),
             confirmRemove = getConfirmRemove(),
-            doubleColumnDisplay = getDoubleColumnDisplay(),
             searchQuery = savedStateHandle[SEARCH_QUERY_KEY] ?: ""
         )
     )
@@ -226,7 +227,10 @@ class MainViewModel(
                 _uiState.update { it.copy(selectedGuid = getSelectServer()) }
                 updateRunningState(true, clearTestingText = false)
             }
-            MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
+            MainServiceEvent.StateNotRunning -> {
+                updateRunningState(false, clearTestingText = false)
+                autoStopWait.notRunning()
+            }
             MainServiceEvent.StateStartSuccess -> {
                 val measureOnConnect = uiState.value.status == MainStatus.Connecting(getString(R.string.action_smart_connect))
                 _uiState.update { it.copy(selectedGuid = getSelectServer()) }
@@ -249,6 +253,7 @@ class MainViewModel(
             MainServiceEvent.StateStopSuccess -> {
                 updateRunningState(false)
                 updateSmartConnect(false)
+                autoStopWait.stopped()
             }
             is MainServiceEvent.MeasureDelayResult -> {
                 // PattNG: the delay, then the IP lookup, of this request only; a late reply to an older one changes nothing.
@@ -287,14 +292,12 @@ class MainViewModel(
                 if (testRequests.completeCurrent(event.requestId)) resetTestStatus()
             }
 
-            is MainServiceEvent.MeasureConfigCancelled -> {
-                if (testRequests.completeBulk(event.requestId) != null) {
-                    cancelPendingTestResults()
-                    resetTestStatus()
-                }
-            }
+            is MainServiceEvent.MeasureConfigCancelled -> onTestsFinished(event.requestId, cancelled = true)
 
             MainServiceEvent.ServersChanged -> setupGroupTab(forceRefresh = true)
+            MainServiceEvent.SubUpdateFinish -> {
+                setupGroupTab(forceRefresh = true)
+            }
         }
     }
 
@@ -406,8 +409,7 @@ class MainViewModel(
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
-            MainAction.UpdateSubscriptions -> updateSubscriptions()
-            is MainAction.UpdateGroupSubscription -> updateSubscriptions(action.groupId)
+            MainAction.UpdateSubscriptions -> updateSubscriptionsOnly(uiState.value.selectedGroupId.ifEmpty { null })
             MainAction.ExportAll -> exportAllAsync()
             is MainAction.SelectGroup -> subscriptionIdChanged(action.groupId)
             is MainAction.SelectServer -> updateSelectedGuid(action.guid)
@@ -439,6 +441,7 @@ class MainViewModel(
             MainAction.Exit,
             MainAction.ToggleService,
             MainAction.SmartConnect,
+            MainAction.AutoButton,
             MainAction.TestCurrentServer,
             MainAction.ImportQRcode,
             MainAction.ImportConfigLocal,
@@ -473,7 +476,6 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 confirmRemove = getConfirmRemove(),
-                doubleColumnDisplay = getDoubleColumnDisplay()
             )
         }
     }
@@ -504,7 +506,12 @@ class MainViewModel(
         val loadMutex = groupLoadMutexes.computeIfAbsent(groupId) { Mutex() }
         return loadMutex.withLock {
             if (!forceRefresh) {
-                cacheMutex.withLock { groupDataCache[groupId]?.let { return@withLock it } }
+                // PattNG: as a reading, with how many of the group's moves were settled when it was cached, and the number of
+                // the reading it is, as [filterConfig] takes it.
+                val cached = cacheMutex.withLock {
+                    groupDataCache[groupId]?.let { GroupReading(it, settledMoves.getOrDefault(groupId, 0), readingNumbers.getOrDefault(groupId, 0)) }
+                }
+                if (cached != null) return@withLock cached
             }
             val servers = buildServersCache(getServerGuidList(groupId))
             currentCoroutineContext().ensureActive()
@@ -630,20 +637,12 @@ class MainViewModel(
                 if (forceRefresh) {
                     cacheMutex.withLock { groupDataCache.clear() }
                 }
-                val groups = getSubscriptions().map { entry ->
-                    val subscription = entry.subscription
-                    val protected = !ProfileActionPolicy.allows(subscription)
-                    val usage = subscription.usageInfoForDisplay()
-                    GroupMapItem(
-                        id = entry.guid,
-                        remarks = if (protected || subscription.remarks == "import sub" || subscription.remarks == w.a()) {
-                            getString(R.string.product_imported_profiles)
-                        } else {
-                            subscription.remarks
-                        },
-                        usageInfo = if (protected) usage?.copy(title = null) else usage,
-                    )
-                }
+                val groups = subscriptionTabs(
+                    getSubscriptions(),
+                    branded = { it == w.a() || it == getString(R.string.product_imported_profiles) },
+                    numbered = { getString(R.string.imported_subscription_group, it.toString()) },
+                    local = { getString(R.string.product_imported_profiles) },
+                )
                 val selectedGroup = resolveSelectedGroup(groups, preferredGroupId)
                 val importedSubscriptionExpired = dataSource.wasClearedForImportedExpiry()
                 val validIds = groups.mapTo(HashSet()) { it.id }
@@ -748,7 +747,6 @@ class MainViewModel(
     }
 
 
-
     fun refreshAfterImport(groupId: String?) {
         setupGroupTab(forceRefresh = true, preferredGroupId = groupId, showImported = true)
     }
@@ -793,11 +791,14 @@ class MainViewModel(
         }
     }
 
-    private fun updateSubscriptions(subId: String = uiState.value.selectedGroupId) {
-        SubscriptionUpdateViewModel(app).updateSubscriptions(
+    fun updateSubscriptionsOnly(subId: String? = null) {
+        SubscriptionUpdateViewModel(app).updateSubscriptionsOnly(
             subId = subId,
             onLoadingStateChanged = { loading -> setLoading(loading) },
-            onUpdated = { setupGroupTab(forceRefresh = true) }
+            onUpdated = {
+                onAction(MainAction.RefreshGroups)
+                refreshSelectedGuid()
+            }
         )
     }
 
@@ -1098,7 +1099,8 @@ class MainViewModel(
      * [groupId] as stored then, see [moveServerInGroup], so that a profile an update stored, or a removal took
      * away, meanwhile is not undone, and makes it in the group's cached list too, under the group's load lock, see
      * [loadGroup]: a reading of the group comes before the move is stored or after it is cached, so the cached list stays
-     * the stored one; and counts it settled, see [settledMoves]. Whether the storage took it.
+     * the stored one; and counts it settled, see [settledMoves]; then drops the cached list of every group, whose order
+     * it changes. Whether the storage took it.
      */
     private suspend fun storeMove(groupId: String, fromGuid: String, toGuid: String): Boolean =
         groupLoadMutexes.computeIfAbsent(groupId) { Mutex() }.withLock {
@@ -1115,6 +1117,11 @@ class MainViewModel(
                 settledMoves.merge(groupId, 1, Int::plus)
             }
             moved
+        }.also {
+            // Let an in-flight All preload finish before invalidating its old order.
+            groupLoadMutexes[""]?.withLock {
+                cacheMutex.withLock { groupDataCache.remove("") }
+            }
         }
 
     // ---------- Testing ----------
@@ -1256,8 +1263,10 @@ class MainViewModel(
         testCurrentServerRealPingService(requestId)
     }
 
-    private fun onTestsFinished(requestId: String) {
+    private fun onTestsFinished(requestId: String, cancelled: Boolean = false) {
         if (testRequests.completeBulk(requestId) == null) return
+        // The service may have saved results that the UI hasn't flushed yet.
+        if (cancelled) cancelPendingTestResults()
         resetTestStatus()
         viewModelScope.launch(ioDispatcher) {
             cacheMutex.withLock { groupDataCache.clear() }
@@ -1286,6 +1295,15 @@ class MainViewModel(
             if (state.locateTarget == target) state.copy(locateTarget = null) else state
         }
     }
+
+    private val autoStopWait = AutoStopWait()
+
+    internal fun setAutoStop(phase: AutoStop) {
+        _uiState.update { it.copy(autoStop = phase) }
+    }
+
+    internal suspend fun awaitAutoStop(stop: () -> Unit, awaitCleanup: suspend () -> Unit): Boolean =
+        autoStopWait.run(stop, ::queryServiceState, awaitCleanup)
 
     private var connectionFailureResetJob: Job? = null
 
@@ -1350,9 +1368,6 @@ class MainViewModel(
     private fun getConfirmRemove(): Boolean =
         dataSource.getConfirmRemove()
 
-    private fun getDoubleColumnDisplay(): Boolean =
-        dataSource.getDoubleColumnDisplay()
-
     private fun decodeServerConfig(guid: String): ProfileItem? =
         dataSource.decodeServerConfig(guid)
 
@@ -1411,8 +1426,6 @@ class MainViewModel(
         subscriptionId: String,
         updateUI: Boolean
     ): ProfileImportResult = dataSource.importBatchConfig(server, subscriptionId, updateUI)
-
-
 
     private fun shareNonCustomConfigsToClipboard(guids: List<String>): Int =
         dataSource.shareNonCustomConfigsToClipboard(guids)
@@ -1496,5 +1509,31 @@ class MainViewModel(
         ): MainStatus =
             if (!clearTestingText && wasRunning == running && current !is MainStatus.Connecting) current
             else if (running) MainStatus.Connected else MainStatus.Disconnected
+    }
+}
+
+/** The ordinal belongs only to the visible tab. Persisted subscription IDs, remarks and usage stay intact. */
+internal fun subscriptionTabs(
+    entries: List<SubscriptionCache>,
+    branded: (String) -> Boolean,
+    numbered: (Int) -> String,
+    local: () -> String,
+): List<GroupMapItem> {
+    var count = 0
+    return entries.map { entry ->
+        val sub = entry.subscription
+        val protected = !ProfileActionPolicy.allows(sub)
+        val usage = sub.usageInfoForDisplay()
+        val name = when {
+            entry.guid.isBlank() -> sub.remarks
+            sub.url.isNotBlank() && (protected || sub.remarks == "import sub" || branded(sub.remarks)) -> numbered(++count)
+            protected -> local()
+            else -> sub.remarks
+        }
+        GroupMapItem(
+            id = entry.guid,
+            remarks = name,
+            usageInfo = if (protected) usage?.copy(title = null) else usage,
+        )
     }
 }

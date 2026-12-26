@@ -26,7 +26,6 @@ internal fun TvSettingsRows.TvSettingsForm(
     var uiSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var vpnSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var coreSettingsExpanded by rememberSaveable { mutableStateOf(true) }
-    var muxSettingsExpanded by rememberSaveable { mutableStateOf(false) }
     var observatorySettingsExpanded by rememberSaveable { mutableStateOf(false) }
     var advancedSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var modeSettingsExpanded by rememberSaveable { mutableStateOf(true) }
@@ -38,11 +37,6 @@ internal fun TvSettingsRows.TvSettingsForm(
     var vpnBypassLan by rememberMmkvString(AppConfig.PREF_VPN_BYPASS_LAN, AppConfig.DEFAULT_VPN_BYPASS_LAN)
     var vpnInterfaceAddress by rememberMmkvString(AppConfig.PREF_VPN_INTERFACE_ADDRESS_CONFIG_INDEX, "0")
     var vpnMtu by rememberMmkvString(AppConfig.PREF_VPN_MTU, "")
-
-    var mux by rememberMmkvBool(AppConfig.PREF_MUX_ENABLED, false)
-    var muxConcurrency by rememberMmkvString(AppConfig.PREF_MUX_CONCURRENCY, "8")
-    var muxXudpConcurrency by rememberMmkvString(AppConfig.PREF_MUX_XUDP_CONCURRENCY, AppConfig.DEFAULT_MUX_XUDP_CONCURRENCY)
-    var muxXudpQuic by rememberMmkvString(AppConfig.PREF_MUX_XUDP_QUIC, "reject")
 
     var hysteriaPortHoppingInterval by rememberMmkvString(AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL, "30")
     var observatoryLeastPingInterval by rememberMmkvString(AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL, AppConfig.OBSERVATORY_LEAST_PING_INTERVAL)
@@ -67,10 +61,10 @@ internal fun TvSettingsRows.TvSettingsForm(
     var socksEnableUdp by rememberMmkvBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP)
     var proxySharing by rememberMmkvBool(AppConfig.PREF_PROXY_SHARING, false)
 
-    var speedEnabled by rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
-    var doubleColumnDisplay by rememberMmkvBool(AppConfig.PREF_DOUBLE_COLUMN_DISPLAY, false)
     var groupAllDisplay by rememberMmkvBool(AppConfig.PREF_GROUP_ALL_DISPLAY, false)
+    var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+    var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, AppConfig.DEFAULT_IPV6_ENABLED)
@@ -95,7 +89,6 @@ internal fun TvSettingsRows.TvSettingsForm(
     // the core also keeps the local proxy for the root mode and its LAN sharing, which reach it through HEV
     val localProxyForced = hevTunEnabled || enableRootMode || lanSharing
     val effectiveLocalProxy = enableLocalProxy || localProxyForced
-    val muxXudpConcurrencyInt = muxXudpConcurrency.toIntOrNull() ?: AppConfig.DEFAULT_MUX_XUDP_CONCURRENCY.toInt()
 
     val uiModeNightEntries = stringArrayResource(R.array.ui_mode_night).toList()
     val uiModeNightValues = stringArrayResource(R.array.ui_mode_night_value).toList()
@@ -109,12 +102,33 @@ internal fun TvSettingsRows.TvSettingsForm(
     val coreLogLevelValues = stringArrayResource(R.array.core_loglevel).toList()
     val outboundResolveEntries = stringArrayResource(R.array.outbound_domain_resolve_method).toList()
     val outboundResolveValues = stringArrayResource(R.array.outbound_domain_resolve_method_value).toList()
-    val xudpQuicEntries = stringArrayResource(R.array.mux_xudp_quic_entries).toList()
-    val xudpQuicValues = stringArrayResource(R.array.mux_xudp_quic_value).toList()
     val observatoryLeastLoadMethodEntries = stringArrayResource(R.array.observatory_least_load_method).toList()
     val observatoryLeastLoadMethodValues = stringArrayResource(R.array.observatory_least_load_method).toList()
     val modeEntries = stringArrayResource(R.array.mode_entries).toList()
     val modeValues = stringArrayResource(R.array.mode_value).toList()
+
+    ListRow(
+        titleRes = R.string.title_pref_ui_mode_night,
+        entries = uiModeNightEntries,
+        values = uiModeNightValues,
+        selectedValue = uiModeNight,
+        onSelected = {
+            uiModeNight = it
+            ThemeManager.setThemeMode(it)
+        }
+    )
+    SwitchRow(
+        title = stringResource(R.string.title_pref_auto_sort_after_test),
+        summary = stringResource(R.string.summary_pref_auto_sort_after_test),
+        checked = autoSortAfterTest,
+        onCheckedChange = { autoSortAfterTest = it }
+    )
+    SwitchRow(
+        title = stringResource(R.string.title_pref_auto_remove_invalid_after_test),
+        summary = stringResource(R.string.summary_pref_auto_remove_invalid_after_test),
+        checked = autoRemoveInvalidAfterTest,
+        onCheckedChange = { autoRemoveInvalidAfterTest = it }
+    )
 
     GroupHeader(
         title = stringResource(R.string.title_ui_settings),
@@ -122,36 +136,11 @@ internal fun TvSettingsRows.TvSettingsForm(
         onExpandedChange = { uiSettingsExpanded = it }
     )
     if (uiSettingsExpanded) {
-        ListRow(
-            titleRes = R.string.title_pref_ui_mode_night,
-            entries = uiModeNightEntries,
-            values = uiModeNightValues,
-            selectedValue = uiModeNight,
-            onSelected = {
-                uiModeNight = it
-                ThemeManager.setThemeMode(it)
-            }
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_pref_speed_enabled),
-            summary = stringResource(R.string.summary_pref_speed_enabled),
-            checked = speedEnabled,
-            onCheckedChange = { speedEnabled = it }
-        )
         SwitchRow(
             title = stringResource(R.string.title_pref_confirm_remove),
             summary = stringResource(R.string.summary_pref_confirm_remove),
             checked = confirmRemove,
             onCheckedChange = { confirmRemove = it }
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_pref_double_column_display),
-            summary = stringResource(R.string.summary_pref_double_column_display),
-            checked = doubleColumnDisplay,
-            onCheckedChange = {
-                doubleColumnDisplay = it
-                SettingsChangeManager.makeSetupGroupTab()
-            }
         )
         SwitchRow(
             title = stringResource(R.string.title_pref_group_all_display),
@@ -392,42 +381,6 @@ internal fun TvSettingsRows.TvSettingsForm(
             title = stringResource(R.string.title_pref_hysteria_port_hopping_interval),
             value = hysteriaPortHoppingInterval,
             onValueChanged = { hysteriaPortHoppingInterval = it }
-        )
-    }
-
-    GroupHeader(
-        title = stringResource(R.string.title_mux_settings),
-        expanded = muxSettingsExpanded,
-        onExpandedChange = { muxSettingsExpanded = it }
-    )
-    if (muxSettingsExpanded) {
-        SwitchRow(
-            title = stringResource(R.string.title_pref_mux_enabled),
-            summary = stringResource(R.string.summary_pref_mux_enabled),
-            checked = mux,
-            onCheckedChange = { mux = it }
-        )
-        EditRow(
-            title = stringResource(R.string.title_pref_mux_concurrency),
-            value = muxConcurrency,
-            enabled = mux,
-            keyboardNumber = true,
-            onValueChanged = { muxConcurrency = it }
-        )
-        EditRow(
-            title = stringResource(R.string.title_pref_mux_xudp_concurrency),
-            value = muxXudpConcurrency,
-            enabled = mux,
-            keyboardNumber = true,
-            onValueChanged = { muxXudpConcurrency = it }
-        )
-        ListRow(
-            titleRes = R.string.title_pref_mux_xudp_quic,
-            entries = xudpQuicEntries,
-            values = xudpQuicValues,
-            selectedValue = muxXudpQuic,
-            enabled = mux && muxXudpConcurrencyInt >= 0,
-            onSelected = { muxXudpQuic = it }
         )
     }
 

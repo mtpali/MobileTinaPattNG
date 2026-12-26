@@ -114,15 +114,17 @@ object LauncherManager {
         startForegroundCommand(context, serviceIntent(context))
     }
 
-    fun startSmartService(context: Context, toggle: Boolean = false) {
+    fun startSmartService(context: Context, toggle: Boolean = false): Boolean {
         val intent = serviceIntent(context).apply {
             action = if (toggle) SmartConnectServiceDelegate.ACTION_SMART_TOGGLE else SmartConnectServiceDelegate.ACTION_SMART_START
         }
         try {
             check(!MmkvManager.dataResetInProgress()) { context.getString(R.string.toast_failure) }
             startForegroundCommand(context, intent)
+            return true
         } catch (error: Exception) {
             LogUtil.w(AppConfig.TAG, "Smart Connect: ${intent.component?.shortClassName} foreground start failed", error)
+            return false
         }
     }
 

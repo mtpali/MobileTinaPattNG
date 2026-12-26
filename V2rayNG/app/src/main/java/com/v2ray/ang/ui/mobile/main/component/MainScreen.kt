@@ -51,7 +51,7 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
-import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
+import com.v2ray.ang.ui.mobile.main.AutoStop
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -78,7 +78,9 @@ fun MainScreen(
         mainViewModel.serversForGroup(uiState.selectedGroupId)
     }
     val currentServers by currentServerFlow.collectAsStateWithLifecycle()
-    val selectedFromGroup = currentServers.firstOrNull { it.guid == selectedGuid }
+    val selectedFromGroup = remember(currentServers, selectedGuid) {
+        selectedGuid?.let { guid -> currentServers.firstOrNull { it.guid == guid } }
+    }
     val savedSelection by produceState<ServersCache?>(
         initialValue = null, selectedGuid, selectedFromGroup == null, uiState.isTesting
     ) {
@@ -104,7 +106,6 @@ fun MainScreen(
         shownDelay > 0L || connectionDelay == 0L -> stringResource(R.string.server_test_delay_value, shownDelay)
         else -> stringResource(R.string.product_tap_for_ping)
     }
-    val doubleColumnDisplay = uiState.doubleColumnDisplay
     val confirmRemove = uiState.confirmRemove
     val shareQRCodeBitmap = uiState.shareQRCodeBitmap
 
@@ -146,7 +147,6 @@ fun MainScreen(
     var showRemoveConfirm by rememberSaveable(stateSaver = ServerDeleteTarget.Saver) {
         mutableStateOf<ServerDeleteTarget?>(null)
     }
-    var showUpdateSubDialog by remember { mutableStateOf(false) }
 
     var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, Boolean>?>(null) }
     val removeServer: (String, String) -> Unit = { guid, profileName ->
@@ -226,15 +226,6 @@ fun MainScreen(
         QRCodeDialog(bitmap = shareQRCodeBitmap, onDismiss = { onAction(MainAction.DismissQRCodeDialog) })
     }
 
-    if (showUpdateSubDialog) {
-        SubscriptionUpdateDialog(
-            subId = uiState.selectedGroupId,
-            onLoadingStateChanged = { loading -> mainViewModel.setLoading(loading) },
-            onUpdated = { onAction(MainAction.RefreshGroups) },
-            onDismiss = { showUpdateSubDialog = false }
-        )
-    }
-
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = drawerState.isOpen,
@@ -266,7 +257,7 @@ fun MainScreen(
                             MainMoreMenuAction.SortByTestResults -> onAction(MainAction.SortByTestResults)
                             MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
                             MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
-                            MainMoreMenuAction.UpdateSubscriptions -> showUpdateSubDialog = true
+                            MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
                         }
                     }
                 )
@@ -301,16 +292,21 @@ fun MainScreen(
                 if (!manualMode) {
                     val selectedGroup = groups.firstOrNull { it.id == uiState.selectedGroupId }
                     val usage = selectedGroup?.usageInfo
+                    val stopping = uiState.autoStop != AutoStop.IDLE
                     ProductAutoConnection(
-                        isRunning = isRunning,
-                        isConnecting = connecting,
-                        connectingMessage = connectingStatus?.message?.takeIf { isRunning && it.isNotBlank() },
+                        isRunning = isRunning && !stopping,
+                        isConnecting = if (stopping) uiState.autoStop == AutoStop.RECONNECT else connecting,
+                        connectingMessage = when {
+                            stopping -> null
+                            connectingStatus?.message == stringResource(R.string.action_smart_connect) && !isRunning -> stringResource(R.string.product_ping_testing)
+                            else -> connectingStatus?.message?.takeIf { isRunning && it.isNotBlank() }
+                        },
                         hasFailed = uiState.connectionFailed,
                         subscriptionEnded = expiredProfileSelected,
                         selectedServerName = selectedServerName,
                         pingText = autoPingText,
-                        canTestPing = canTestPing,
-                        onToggle = { onAction(MainAction.SmartConnect) },
+                        canTestPing = canTestPing && !stopping,
+                        onToggle = { onAction(MainAction.AutoButton) },
                         onTestPing = { onAction(MainAction.TestCurrentServer) },
                         modifier = Modifier.weight(1f)
                             .padding(bottom = innerPadding.calculateBottomPadding()),
@@ -374,7 +370,6 @@ fun MainScreen(
                                                 mainViewModel = mainViewModel,
                                                 selectedGuid = selectedGuid,
                                                 locateTarget = uiState.locateTarget,
-                                                doubleColumnDisplay = doubleColumnDisplay,
                                                 searchQuery = searchQuery,
                                                 onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
                                                 onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },

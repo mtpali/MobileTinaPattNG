@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,17 +12,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.v2ray.ang.R
 
 @Composable
@@ -53,8 +57,13 @@ internal fun ProductAutoConnection(
             .padding(start = 18.dp, top = 70.dp, end = 18.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painter = painterResource(artwork),
+        // Keep only the last successful frame while Coil decodes the next color off the UI thread.
+        var lastFrame by remember { mutableStateOf<Painter?>(null) }
+        AsyncImage(
+            model = artwork,
+            placeholder = lastFrame,
+            error = lastFrame,
+            onSuccess = { lastFrame = it.painter },
             contentDescription = stringResource(if (isRunning || isConnecting) R.string.acc_stop else R.string.acc_start),
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(238.dp).clip(CircleShape)
