@@ -1,12 +1,17 @@
 package com.v2ray.ang.ui.tv.main
 
 import android.content.Intent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.lifecycle.lifecycleScope
+import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
@@ -15,18 +20,30 @@ import com.v2ray.ang.ui.tv.assets.TvUserAssetActivity
 import com.v2ray.ang.ui.tv.backup.TvBackupActivity
 import com.v2ray.ang.ui.tv.logcat.TvLogcatActivity
 import com.v2ray.ang.ui.tv.perappproxy.TvPerAppProxyActivity
+import com.v2ray.ang.ui.tv.server.TvOutboundEditorActivity
 import com.v2ray.ang.ui.tv.settings.TvSettingsActivity
 import com.v2ray.ang.ui.tv.subscription.TvSubSettingActivity
 import com.v2ray.ang.ui.tv.updates.TvCheckUpdateActivity
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.tv.routing.TvRoutingSettingActivity
 import com.v2ray.ang.ui.tv.scanner.TvQrScanContract
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** Owns the TV presentation and destinations; import behavior is shared with the phone. */
 class TvMainActivity : MainActivity() {
     private val qrScanner = registerForActivityResult(TvQrScanContract()) { text ->
         if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
+    }
+
+    private val outboundEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val restart = TvOutboundEditorActivity.shouldRestartService(data, mainViewModel.uiState.value.selectedGuid)
+        mainViewModel.onAction(MainAction.RefreshGroups)
+        if (restart) LauncherManager.restartService(this)
     }
 
     @OptIn(ExperimentalFoundationApi::class)
@@ -36,7 +53,25 @@ class TvMainActivity : MainActivity() {
         val scrollSpec = remember(platform) { PixelAlignedBringIntoViewSpec(platform) }
         CompositionLocalProvider(LocalBringIntoViewSpec provides scrollSpec) {
             TvMainScreen(mainViewModel, { action ->
-                if (action == MainAction.ImportQRcode) qrScanner.launch(Unit) else onAction(action)
+                val type = when (action) {
+                    MainAction.ImportQRcode -> return@TvMainScreen qrScanner.launch(Unit)
+                    is MainAction.ImportManually -> EConfigType.fromInt(action.type)
+                    is MainAction.EditServer -> action.profile.configType
+                    else -> null
+                }
+                if (type != null && TvOutboundEditorActivity.supports(type)) {
+                    val guid = (action as? MainAction.EditServer)?.guid
+                    lifecycleScope.launch {
+                        // The TV editor handles these actions before the phone's edit guard.
+                        if (guid != null && !withContext(Dispatchers.IO) { ProfileActionPolicy.allowsProfile(guid) }) return@launch
+                        if (isFinishing || isDestroyed) return@launch
+                        val state = mainViewModel.uiState.value
+                        val selected = guid != null && guid == state.selectedGuid
+                        outboundEditor.launch(TvOutboundEditorActivity.createIntent(
+                            this@TvMainActivity, type, guid, state.selectedGroupId, selected, state.isRunning
+                        ))
+                    }
+                } else onAction(action)
             }) { destination ->
                 val activityClass = when (destination) {
                     MainDestination.BackupRestore -> TvBackupActivity::class.java

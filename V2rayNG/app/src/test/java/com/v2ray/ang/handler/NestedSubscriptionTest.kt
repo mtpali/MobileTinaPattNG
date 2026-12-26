@@ -43,6 +43,18 @@ class NestedSubscriptionTest {
         }
     }
 
+    @Test fun noisyBase64UsesPattDecoderOncePerResponseAndPreservesPrimaryUrl() {
+        val requests = mutableListOf<String?>()
+        val response = NestedSubscription.resolve(primary, { true }) {
+            requests.add(it.url)
+            val payload = if (requests.size == 1) target else config
+            reply(encoded(payload).trimEnd('=') + "🌐")
+        }
+        assertEquals(listOf(primary.url, target), requests)
+        assertEquals(config, response?.body)
+        assertEquals("https://panel.example/a#name", primary.url)
+    }
+
     @Test fun respectsOriginAndHttpPolicy() {
         for (url in listOf("https://panel.example/b", "http://panel.example/b", "https://panel.example:8443/b")) {
             var calls = 0
