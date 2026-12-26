@@ -28,6 +28,7 @@ import com.v2ray.ang.fmt.V2rayNFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.fmt.VmessFmt
 import com.v2ray.ang.fmt.WireguardFmt
+import com.v2ray.ang.util.Base64Util
 import com.v2ray.ang.util.MobileTinaImportNormalizer
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
@@ -202,7 +203,7 @@ object AngConfigManager {
             val normalizedServer = MobileTinaImportNormalizer.normalize(server)
             var markerImported = false
             val recordMarker = { markerImported = true }
-            var count = parseBatchConfig(Utils.decode(normalizedServer), subid, append, generation, onMarkerSaved = recordMarker)
+            var count = parseBatchConfig(Base64Util.decode(normalizedServer), subid, append, generation, onMarkerSaved = recordMarker)
             if (count <= 0) {
                 count = parseBatchConfig(normalizedServer, subid, append, generation, onMarkerSaved = recordMarker)
             }
@@ -219,7 +220,7 @@ object AngConfigManager {
                     return ProfileImportResult(importedExpiry = true)
                 }
                 val customExpiry = CustomSubscriptionExpiry.parse(normalizedServer)
-                    ?: CustomSubscriptionExpiry.parse(Utils.decode(normalizedServer))
+                    ?: CustomSubscriptionExpiry.parse(Base64Util.decode(normalizedServer))
                 if (customExpiry != null) {
                     MmkvManager.withDataGeneration(generation) {
                         MmkvManager.updateCustomExpiry(group, customExpiry)
@@ -231,7 +232,7 @@ object AngConfigManager {
 
             var countSub = parseBatchSubscription(normalizedServer, generation)
             if (countSub <= 0) {
-                countSub = parseBatchSubscription(Utils.decode(normalizedServer), generation)
+                countSub = parseBatchSubscription(Base64Util.decode(normalizedServer), generation)
             }
             if (count > 0 || countSub > 0) MmkvManager.clearAppliedImportedExpiry(generation)
             if (countSub > 0) {

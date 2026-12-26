@@ -23,9 +23,13 @@ internal object IranDomainBypass {
         val direct = outbounds.firstOrNull { element ->
             if (!element.isJsonObject) return@firstOrNull false
             val outbound = element.asJsonObject
+            // P86 also uses freedom for its blocking outbound. Never reuse a filtered exit.
+            val settings = outbound.child("settings")
             outbound.string("protocol") == "freedom" && !outbound.string("tag").isNullOrBlank() &&
                 outbound.string("tag") != AppConfig.TAG_EXIT_NODE &&
-                outbound.child("settings")?.string("redirect").isNullOrBlank() &&
+                outbound.string("tag") != AppConfig.TAG_BLOCKED &&
+                settings?.has("firewall") != true && settings?.has("finalRules") != true &&
+                settings?.string("redirect").isNullOrBlank() &&
                 outbound.get("proxySettings").let { it == null || it.isJsonNull } &&
                 outbound.child("streamSettings")?.child("sockopt")?.string("dialerProxy").isNullOrBlank()
         }?.asJsonObject

@@ -1,10 +1,10 @@
 package com.v2ray.ang.handler
 
 import com.v2ray.ang.dto.UrlContentRequest
+import com.v2ray.ang.util.Base64Util
 import com.v2ray.ang.util.MobileTinaImportNormalizer
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.util.Base64
 
 /** Resolves at most one body link. Only the caller owns the stored subscription and its original URL. */
 internal object NestedSubscription {
@@ -49,12 +49,7 @@ internal object NestedSubscription {
     private fun unpack(body: String): String {
         val raw = MobileTinaImportNormalizer.normalize(body).orEmpty()
         if (raw.isEmpty() || ':' in raw || raw.startsWith('{') || raw.startsWith('[')) return raw
-        val encoded = raw.filterNot { it.isWhitespace() }
-        val decoder = if ('-' in encoded || '_' in encoded) Base64.getUrlDecoder() else Base64.getDecoder()
-        return try {
-            MobileTinaImportNormalizer.normalize(decoder.decode(encoded).toString(Charsets.UTF_8)).orEmpty()
-        } catch (_: IllegalArgumentException) {
-            raw
-        }
+        // Decode each HTTP response exactly once, before deciding whether it is a single URL.
+        return MobileTinaImportNormalizer.normalize(Base64Util.decode(raw)).orEmpty().ifBlank { raw }
     }
 }
