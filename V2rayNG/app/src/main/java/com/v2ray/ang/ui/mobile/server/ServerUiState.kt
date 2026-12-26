@@ -2,8 +2,9 @@ package com.v2ray.ang.ui.mobile.server
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.AETHER_ECH_DNS
 import com.v2ray.ang.AppConfig.AETHER_ECH_DOMAIN
 import com.v2ray.ang.AppConfig.AETHER_MASQUE_SNI
@@ -25,10 +26,12 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.AetherFingerprint
 import com.v2ray.ang.enums.AetherIpVersion
 import com.v2ray.ang.enums.AetherObfuscation
+import com.v2ray.ang.enums.AetherOpener
 import com.v2ray.ang.enums.AetherProtocol
 import com.v2ray.ang.enums.AetherPsiphon
 import com.v2ray.ang.enums.AetherPsiphonCdnSet
 import com.v2ray.ang.enums.AetherPsiphonMode
+import com.v2ray.ang.enums.AetherPsiphonTactics
 import com.v2ray.ang.enums.AetherScanMode
 import com.v2ray.ang.enums.AetherTor
 import com.v2ray.ang.enums.AetherTorBridges
@@ -49,6 +52,12 @@ class ServerUiState(
     flow: String = "",
     encryption: String = "",
     username: String = "",
+    muxEnabled: Boolean = false,
+    muxMaxInnerConns: Int? = AppConfig.DEFAULT_MUX_MAX_INNER_CONNS.toInt(),
+    muxXudpMaxInnerConns: Int? = AppConfig.DEFAULT_MUX_XUDP_MAX_INNER_CONNS.toInt(),
+    muxXudpProxyUDP443: String = "",
+    muxMaxReuseTimes: Int? = null,
+    muxXudpMaxReuseTimes: Int? = null,
     secretKey: String = "",
     publicKey: String = "",
     preSharedKey: String = "",
@@ -136,9 +145,12 @@ class ServerUiState(
     aetherScanMode: String = AetherScanMode.BALANCED.type,
     aetherObfuscation: String = AetherObfuscation.AUTO.type,
     aetherFingerprint: String = AetherFingerprint.CHROME.type,
+    aetherOpener: String = AetherOpener.AUTO.type,
+    aetherHandshakeVia: String = "",
     aetherIpVersion: String = AetherIpVersion.V4.type,
     aetherWiwOuter: String = "",
     aetherWiwInner: String = "",
+    aetherNat64: String = "",
     aetherFragment: Boolean = false,
     aetherFragmentSize: String = "",
     aetherFragmentDelay: String = "",
@@ -150,6 +162,7 @@ class ServerUiState(
     aetherExitNode: String = "",
     aetherPsiphon: String = AetherPsiphon.OFF.type,
     aetherPsiphonMode: String = AetherPsiphonMode.AUTO.type,
+    aetherPsiphonTactics: String = AetherPsiphonTactics.AUTO.type,
     aetherPsiphonCdnIps: String = "",
     aetherPsiphonCdnSni: String = "",
     aetherPsiphonCdnSets: String = "",
@@ -170,6 +183,12 @@ class ServerUiState(
     var flow by mutableStateOf(flow)
     var encryption by mutableStateOf(encryption)
     var username by mutableStateOf(username)
+    var muxEnabled by mutableStateOf(muxEnabled)
+    var muxMaxInnerConns by mutableStateOf(muxMaxInnerConns)
+    var muxXudpMaxInnerConns by mutableStateOf(muxXudpMaxInnerConns)
+    var muxXudpProxyUDP443 by mutableStateOf(muxXudpProxyUDP443)
+    var muxMaxReuseTimes by mutableStateOf(muxMaxReuseTimes)
+    var muxXudpMaxReuseTimes by mutableStateOf(muxXudpMaxReuseTimes)
     var secretKey by mutableStateOf(secretKey)
     var publicKey by mutableStateOf(publicKey)
     var preSharedKey by mutableStateOf(preSharedKey)
@@ -262,9 +281,12 @@ class ServerUiState(
     var aetherScanMode by mutableStateOf(aetherScanMode)
     var aetherObfuscation by mutableStateOf(aetherObfuscation)
     var aetherFingerprint by mutableStateOf(aetherFingerprint)
+    var aetherOpener by mutableStateOf(aetherOpener)
+    var aetherHandshakeVia by mutableStateOf(aetherHandshakeVia)
     var aetherIpVersion by mutableStateOf(aetherIpVersion)
     var aetherWiwOuter by mutableStateOf(aetherWiwOuter)
     var aetherWiwInner by mutableStateOf(aetherWiwInner)
+    var aetherNat64 by mutableStateOf(aetherNat64)
     var aetherFragment by mutableStateOf(aetherFragment)
     var aetherFragmentSize by mutableStateOf(aetherFragmentSize)
     var aetherFragmentDelay by mutableStateOf(aetherFragmentDelay)
@@ -278,6 +300,7 @@ class ServerUiState(
     var aetherExitNode by mutableStateOf(aetherExitNode)
     var aetherPsiphon by mutableStateOf(aetherPsiphon)
     var aetherPsiphonMode by mutableStateOf(aetherPsiphonMode)
+    var aetherPsiphonTactics by mutableStateOf(aetherPsiphonTactics)
     var aetherPsiphonCdnIps by mutableStateOf(aetherPsiphonCdnIps)
     var aetherPsiphonCdnSni by mutableStateOf(aetherPsiphonCdnSni)
     var aetherPsiphonCdnSets by mutableStateOf(aetherPsiphonCdnSets)
@@ -333,6 +356,26 @@ class ServerUiState(
         )
 
     /**
+     * Whether the Aether core, as the screen sets it up now, takes a region to make its HTTP/3 handshake from, see
+     * [AetherCoreManager.takesHandshakeVia]: only then does the screen show it.
+     */
+    val aetherTakesHandshakeVia: Boolean
+        get() = AetherCoreManager.takesHandshakeVia(
+            AetherProtocol.fromString(aetherProtocol),
+            AetherTransport.fromString(aetherTransport),
+            AetherTor.fromString(aetherTor),
+            AetherPsiphon.fromString(aetherPsiphon),
+        )
+
+    /**
+     * Whether the Aether core, as the screen sets it up now, runs Psiphon: in the tunnel, around it or alone, or to make
+     * its HTTP/3 handshake. Only then do the Psiphon settings count, and the screen shows them.
+     */
+    val aetherUsesPsiphon: Boolean
+        get() = AetherPsiphon.fromString(aetherPsiphon) != AetherPsiphon.OFF ||
+            aetherTakesHandshakeVia && AetherCoreManager.handshakeRegionOf(aetherHandshakeVia) != null
+
+    /**
      * PattNG: the targetStrategy of the profile as the screen sets it up now, while it stores none: an Aether
      * profile's follows where Tor and Psiphon stand, in its settings or in the command it carries in their place, see
      * [CoreOutboundBuilder.defaultTargetStrategy].
@@ -349,31 +392,6 @@ class ServerUiState(
     /** The targetStrategy the screen shows: the one chosen, or the profile's default while none is. */
     val shownTargetStrategy: String
         get() = targetStrategy.ifBlank { defaultTargetStrategy }
-
-    /**
-     * PattNG: the Hysteria2 obfs the screen shows, by the rule the outbound and the link go by
-     * (ProfileItem.isGeckoObfs): packet sizes make it gecko, whatever obfs names.
-     */
-    val shownHysteria2Obfs: String
-        get() = when {
-            obfs.equals("none", ignoreCase = true) -> "none"
-            obfs.equals("gecko", ignoreCase = true) || minPacketSize.isNotBlank() || maxPacketSize.isNotBlank() -> "gecko"
-            obfs.equals("salamander", ignoreCase = true) || obfsPassword.isNotBlank() -> "salamander"
-            else -> "none"
-        }
-
-    /**
-     * PattNG: picks the Hysteria2 obfs. Any pick but gecko drops gecko's packet sizes, which would keep the profile
-     * gecko (see [shownHysteria2Obfs]); none drops the password too.
-     */
-    fun chooseHysteria2Obfs(type: String) {
-        obfs = if (type == "none") "" else type
-        if (type != "gecko") {
-            minPacketSize = ""
-            maxPacketSize = ""
-        }
-        if (type == "none") obfsPassword = ""
-    }
 
     var isRemarksError by mutableStateOf(false)
     var isAddressError by mutableStateOf(false)
@@ -396,6 +414,8 @@ class ServerUiState(
         val isHysteria2 = configType == EConfigType.HYSTERIA2
         val isAether = configType == EConfigType.AETHER
         val isPsiphon = isAether && aetherPsiphon != AetherPsiphon.OFF.type
+        // The Psiphon that makes the HTTP/3 handshake takes Psiphon's settings as well, but the exit country.
+        val usesPsiphon = isAether && aetherUsesPsiphon
         val isTor = isAether && aetherTor != AetherTor.OFF.type
         val isXdrive = network == NetworkType.XDRIVE.type
 
@@ -412,6 +432,12 @@ class ServerUiState(
             },
             flow = if (isVless) flow else null,
             username = if (isSocksOrHttp) username else null,
+            muxEnabled = muxEnabled,
+            muxMaxInnerConns = muxMaxInnerConns,
+            muxXudpMaxInnerConns = muxXudpMaxInnerConns,
+            muxXudpProxyUDP443 = muxXudpProxyUDP443,
+            muxMaxReuseTimes = muxMaxReuseTimes,
+            muxXudpMaxReuseTimes = muxXudpMaxReuseTimes,
             secretKey = if (isWireguard || isMasque) secretKey else null,
             publicKey = when {
                 isWireguard || isMasque -> publicKey
@@ -468,7 +494,7 @@ class ServerUiState(
             host = host,
             path = path,
             headers = if (isMasque) headers.nullIfBlank() else null,
-            xhttpExtra = xhttpExtra.nullIfBlank(),
+            xhttpExtra = if (network == NetworkType.XHTTP.type) xhttpExtra.nullIfBlank() else null,
             xdriveService = if (isXdrive) xdriveService.ifBlank { XDRIVE_SERVICE_GOOGLE_DRIVE } else null,
             xdriveSecrets = if (isXdrive) xdriveSecrets.nullIfBlank() else null,
             xdriveExtra = if (isXdrive) xdriveExtra.nullIfBlank() else null,
@@ -508,9 +534,12 @@ class ServerUiState(
             aetherScanMode = if (isAether) aetherScanMode else null,
             aetherObfuscation = if (isAether) aetherObfuscation else null,
             aetherFingerprint = if (isAether) aetherFingerprint else null,
+            aetherOpener = if (isAether) aetherOpener.takeUnless { it == AetherOpener.AUTO.type } else null,
+            aetherHandshakeVia = if (isAether) aetherHandshakeVia.nullIfBlank() else null,
             aetherIpVersion = if (isAether) aetherIpVersion else null,
             aetherWiwOuter = if (isAether) aetherWiwOuter.nullIfBlank() else null,
             aetherWiwInner = if (isAether) aetherWiwInner.nullIfBlank() else null,
+            aetherNat64 = if (isAether) aetherNat64.nullIfBlank() else null,
             aetherFragment = if (isAether) aetherFragment else null,
             aetherFragmentSize = if (isAether) aetherFragmentSize.nullIfBlank() else null,
             aetherFragmentDelay = if (isAether) aetherFragmentDelay.nullIfBlank() else null,
@@ -522,12 +551,13 @@ class ServerUiState(
             aetherExitLoc = if (isAether) aetherExitLoc.nullIfBlank() else null,
             aetherExitNode = if (isAether) aetherExitNode.nullIfBlank() else null,
             aetherPsiphon = if (isPsiphon) aetherPsiphon else null,
-            aetherPsiphonMode = if (isPsiphon) aetherPsiphonMode else null,
-            aetherPsiphonCdnIps = if (isPsiphon) aetherPsiphonCdnIps.nullIfBlank() else null,
-            aetherPsiphonCdnSni = if (isPsiphon) aetherPsiphonCdnSni.nullIfBlank() else null,
-            aetherPsiphonCdnSets = if (isPsiphon) aetherPsiphonCdnSets.nullIfBlank() else null,
+            aetherPsiphonMode = if (usesPsiphon) aetherPsiphonMode else null,
+            aetherPsiphonTactics = if (usesPsiphon) aetherPsiphonTactics.takeUnless { it == AetherPsiphonTactics.AUTO.type } else null,
+            aetherPsiphonCdnIps = if (usesPsiphon) aetherPsiphonCdnIps.nullIfBlank() else null,
+            aetherPsiphonCdnSni = if (usesPsiphon) aetherPsiphonCdnSni.nullIfBlank() else null,
+            aetherPsiphonCdnSets = if (usesPsiphon) aetherPsiphonCdnSets.nullIfBlank() else null,
             aetherPsiphonRegion = if (isPsiphon) aetherPsiphonRegion.nullIfBlank() else null,
-            aetherPsiphonBundledList = if (isPsiphon && !aetherPsiphonBundledList) false else null,
+            aetherPsiphonBundledList = if (usesPsiphon && !aetherPsiphonBundledList) false else null,
             aetherTor = if (isTor) aetherTor else null,
             aetherTorBridges = if (isTor) aetherTorBridges else null,
             aetherTorBridgeLines = if (isTor) aetherTorBridgeLines.nullIfBlank() else null,
@@ -548,6 +578,28 @@ class ServerUiState(
         return built.copy(targetStrategy = targetStrategy.takeUnless { it.isBlank() || it == CoreOutboundBuilder.defaultTargetStrategy(built) })
     }
 
+    // Preserve temporarily hidden fields without changing what a permanent save writes.
+    // PattNG: the command kept as typed, trimmed, see toProfileItem: weighing it would read the listen port of the settings.
+    private fun draftSnapshot() = toProfileItem(ProfileItem.create(configType), keepCommand = true).also { draft ->
+        if (draft.publicKey == null) draft.publicKey = publicKeyReality
+        draft.xhttpExtra = xhttpExtra
+        draft.xdriveService = xdriveService
+        draft.xdriveSecrets = xdriveSecrets
+        draft.xdriveExtra = xdriveExtra
+        draft.browserDialerMode = browserDialerMode
+        // PattNG: Psiphon's and Tor's options, which a profile stores only while it uses them.
+        draft.aetherPsiphonMode = aetherPsiphonMode
+        draft.aetherPsiphonTactics = aetherPsiphonTactics
+        draft.aetherPsiphonCdnIps = aetherPsiphonCdnIps
+        draft.aetherPsiphonCdnSni = aetherPsiphonCdnSni
+        draft.aetherPsiphonCdnSets = aetherPsiphonCdnSets
+        draft.aetherPsiphonRegion = aetherPsiphonRegion
+        draft.aetherPsiphonBundledList = aetherPsiphonBundledList
+        draft.aetherTorBridges = aetherTorBridges
+        draft.aetherTorBridgeLines = aetherTorBridgeLines
+        draft.aetherTorRelays = aetherTorRelays
+    }
+
     companion object {
         fun fromProfileItem(
             initialConfig: ProfileItem
@@ -563,6 +615,13 @@ class ServerUiState(
                 flow = initialConfig.flow ?: "",
                 encryption = initialConfig.method ?: "",
                 username = initialConfig.username ?: "",
+                muxEnabled = initialConfig.muxEnabled == true,
+                muxMaxInnerConns = initialConfig.muxMaxInnerConns ?: AppConfig.DEFAULT_MUX_MAX_INNER_CONNS.toInt(),
+                muxXudpMaxInnerConns = initialConfig.muxXudpMaxInnerConns ?: AppConfig.DEFAULT_MUX_XUDP_MAX_INNER_CONNS.toInt(),
+                muxXudpProxyUDP443 = initialConfig.muxXudpProxyUDP443
+                    ?.takeIf { it == "reject" || it == "allow" || it == "skip" }.orEmpty(),
+                muxMaxReuseTimes = initialConfig.muxMaxReuseTimes,
+                muxXudpMaxReuseTimes = initialConfig.muxXudpMaxReuseTimes,
                 secretKey = initialConfig.secretKey ?: "",
                 publicKey = initialConfig.publicKey ?: "",
                 preSharedKey = initialConfig.preSharedKey ?: "",
@@ -651,9 +710,12 @@ class ServerUiState(
                 aetherScanMode = AetherScanMode.fromString(initialConfig.aetherScanMode).type,
                 aetherObfuscation = AetherObfuscation.fromString(initialConfig.aetherObfuscation).type,
                 aetherFingerprint = AetherFingerprint.fromString(initialConfig.aetherFingerprint).type,
+                aetherOpener = AetherOpener.fromString(initialConfig.aetherOpener).type,
+                aetherHandshakeVia = initialConfig.aetherHandshakeVia ?: "",
                 aetherIpVersion = AetherIpVersion.fromString(initialConfig.aetherIpVersion).type,
                 aetherWiwOuter = initialConfig.aetherWiwOuter ?: "",
                 aetherWiwInner = initialConfig.aetherWiwInner ?: "",
+                aetherNat64 = initialConfig.aetherNat64 ?: "",
                 aetherFragment = initialConfig.aetherFragment ?: false,
                 aetherFragmentSize = initialConfig.aetherFragmentSize ?: "",
                 aetherFragmentDelay = initialConfig.aetherFragmentDelay ?: "",
@@ -666,6 +728,7 @@ class ServerUiState(
                 aetherExitNode = initialConfig.aetherExitNode ?: "",
                 aetherPsiphon = AetherPsiphon.fromString(initialConfig.aetherPsiphon).type,
                 aetherPsiphonMode = AetherPsiphonMode.fromString(initialConfig.aetherPsiphonMode).type,
+                aetherPsiphonTactics = AetherPsiphonTactics.fromString(initialConfig.aetherPsiphonTactics).type,
                 aetherPsiphonCdnIps = initialConfig.aetherPsiphonCdnIps ?: "",
                 aetherPsiphonCdnSni = initialConfig.aetherPsiphonCdnSni ?: "",
                 aetherPsiphonCdnSets = initialConfig.aetherPsiphonCdnSets ?: "",
@@ -682,12 +745,18 @@ class ServerUiState(
             initialConfig: ProfileItem
         ): ServerUiState = fromProfileItem(initialConfig)
 
-        val Saver: Saver<ServerUiState, String> = Saver(
-            // PattNG: kept as typed, trimmed, see toProfileItem: weighing it would read the listen port of the settings.
-            save = { JsonUtil.toJson(it.toProfileItem(ProfileItem.create(it.configType), keepCommand = true)) },
-            restore = { saved ->
-                JsonUtil.fromJsonSafe(saved, ProfileItem::class.java)?.let {
-                    fromProfileItem(it)
+        // ProfileItem stores these three text inputs as integers, losing empty or unfinished values.
+        // PattNG: and the TCP user timeout, see TcpUserTimeoutRule.parse.
+        val Saver = listSaver<ServerUiState, String>(
+            save = { listOf(JsonUtil.toJson(it.draftSnapshot()), it.mtu, it.kcpMtu, it.kcpTti, it.tcpUserTimeout) },
+            restore = { (json, mtuText, kcpMtuText, kcpTtiText, tcpUserTimeoutText) ->
+                JsonUtil.fromJsonSafe(json, ProfileItem::class.java)?.let { profile ->
+                    fromProfileItem(profile).apply {
+                        mtu = mtuText
+                        kcpMtu = kcpMtuText
+                        kcpTti = kcpTtiText
+                        tcpUserTimeout = tcpUserTimeoutText
+                    }
                 }
             }
         )

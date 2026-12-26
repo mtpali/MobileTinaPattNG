@@ -16,7 +16,9 @@ class SmartConnectRunnerTest {
         var round = 0
         var acknowledged = true
         var connected = true
-        var containsAether = false
+        var ended = false
+        val retries = mutableListOf<Boolean>()
+        val orders = mutableListOf<List<String>>()
         var resultsRead = 0
         var cancellations = 0
         val batches = mutableListOf<Long>()
@@ -24,10 +26,15 @@ class SmartConnectRunnerTest {
         var snapshot: (Int, Long) -> Map<String, Long> = { _, _ -> mapOf("slow" to 120L, "fast" to 20L) }
         var onPause: suspend () -> Unit = {}
         override suspend fun servers() = profiles
-        override suspend fun hasAetherProfile(servers: List<String>) = containsAether
-        override fun startProbe(batchId: Long, servers: List<String>) { round++; batches += batchId }
+        override fun probeEnded() = ended
+        override fun startProbe(batchId: Long, servers: List<String>, retry: Boolean) {
+            round++
+            batches += batchId
+            orders += servers.toList()
+            retries += retry
+        }
         override fun probeStarted(batchId: Long) = acknowledged
-        override suspend fun results(servers: List<String>): Map<String, Long> { resultsRead++; return snapshot(round, time) }
+        override fun results(): Map<String, Long> { resultsRead++; return snapshot(round, time) }
         override fun cancelProbe() { cancellations++ }
         override suspend fun startSelected(guid: String) { currentCoroutineContext().ensureActive(); starts += guid }
         override fun isRunning() = connected
@@ -88,7 +95,6 @@ class SmartConnectRunnerTest {
     fun aPositiveProbeSettlesWithoutWaitingForEveryUnresponsiveServer() {
         runBlocking {
             val runtime = FakeRuntime()
-            runtime.containsAether = true
             runtime.snapshot = { _, _ -> mapOf("fast" to 12L, "slow" to 0L) }
             assertEquals(SmartConnectRunner.Result.CONNECTED, SmartConnectRunner(runtime).run(70L))
             assertTrue(runtime.time in 350L..410L)
@@ -99,7 +105,6 @@ class SmartConnectRunnerTest {
     @Test
     fun aSlowAetherProbeCanWinBeforeItsOwnBudgetExpires() = runBlocking {
         val runtime = FakeRuntime()
-        runtime.containsAether = true
         runtime.snapshot = { _, elapsed ->
             mapOf("fast" to -1L, "slow" to if (elapsed < 9_000L) 0L else 125L)
         }
@@ -147,5 +152,59 @@ class SmartConnectRunnerTest {
             assertEquals(listOf("only"), runtime.starts)
             assertFalse(runtime.isRunning())
         }
+    }
+
+    @Test
+    fun slowColdStartLeavesFullNetworkBudget() = runBlocking {
+        val runtime = FakeRuntime()
+        runtime.acknowledged = false
+        runtime.onPause = { if (runtime.time >= 7_000L) runtime.acknowledged = true }
+        runtime.snapshot = { _, now -> if (now >= 18_900L) mapOf("slow" to 11900L) else emptyMap() }
+        assertEquals(SmartConnectRunner.Result.CONNECTED, SmartConnectRunner(runtime).run(1L))
+        assertEquals(listOf("slow"), runtime.starts)
+        assertEquals(1, runtime.round)
+    }
+
+    @Test
+    fun timeoutRetriesTheTailFirstAndRejectsForeignGuids() = runBlocking {
+        val runtime = FakeRuntime()
+        runtime.snapshot = { round, _ -> if (round == 1) mapOf("other" to 1L) else mapOf("fast" to 45L) }
+        assertEquals(SmartConnectRunner.Result.CONNECTED, SmartConnectRunner(runtime).run(2L))
+        assertEquals(listOf(false, true), runtime.retries)
+        assertEquals(listOf("fast", "slow"), runtime.orders.last())
+        assertEquals(listOf("fast"), runtime.starts)
+        assertEquals(2, runtime.cancellations)
+    }
+
+    @Test
+    fun dispatchFailureDoesNotWaitForAnImpossibleAcknowledgement() = runBlocking {
+        val runtime = FakeRuntime()
+        runtime.acknowledged = false
+        runtime.ended = true
+        assertEquals(SmartConnectRunner.Result.NO_WORKING_SERVER, SmartConnectRunner(runtime).run(3L))
+        assertEquals(SmartConnectRunner.RETRY_DELAY_MS, runtime.time)
+        assertEquals(0, runtime.resultsRead)
+    }
+
+    @Test
+    fun resultDeliveredOnLastWakeUpIsNotLost() = runBlocking {
+        val runtime = FakeRuntime()
+        runtime.snapshot = { _, now -> if (now < 13_000L) emptyMap() else mapOf("fast" to 820L) }
+        assertEquals(SmartConnectRunner.Result.CONNECTED, SmartConnectRunner(runtime).run(4L))
+        assertEquals(1, runtime.round)
+        assertEquals(listOf("fast"), runtime.starts)
+    }
+
+    @Test
+    fun cancellationWhileWaitingForTheServiceNeverRetries() = runBlocking {
+        val runtime = FakeRuntime()
+        runtime.acknowledged = false
+        runtime.onPause = { currentCoroutineContext().cancel() }
+        val job = launch { SmartConnectRunner(runtime).run(5L) }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(1, runtime.round)
+        assertEquals(1, runtime.cancellations)
+        assertTrue(runtime.starts.isEmpty())
     }
 }

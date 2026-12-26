@@ -2,7 +2,10 @@ package com.v2ray.ang.vm
 
 import android.app.Application
 import android.graphics.Bitmap
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.ProfileActionPolicy
 import com.v2ray.ang.dto.entities.SubscriptionCache
@@ -26,6 +29,14 @@ class SubscriptionsViewModel(
     application: Application,
     private val source: SubscriptionListSource,
 ) : BaseViewModel(application) {
+
+    companion object {
+        /** PattNG: the list over the stored subscriptions; it reads them when the screen asks, see [reloadInBackground]. */
+        internal val deferredLoadFactory = viewModelFactory {
+            initializer { SubscriptionsViewModel(checkNotNull(this[APPLICATION_KEY]), SubEditRepository()) }
+        }
+    }
+
     private var qrCodeJob: Job? = null
     private val _qrCode = MutableStateFlow<Bitmap?>(null)
     internal val qrCode = _qrCode.asStateFlow()
@@ -69,37 +80,52 @@ class SubscriptionsViewModel(
 
     fun getAll(): List<SubscriptionCache> = subscriptions.toList()
 
-    /**
-     * Reads the subscriptions anew and shows them. PattNG: off the main thread, once what the list asked to store before
-     * is stored, with whether a delete is confirmed first; a reload a later one replaces stops. A change asked for while
-     * it runs is shown, and stored after this reading: the list is read again once it is, rather than this reading shown.
-     */
+    /** Reads the subscriptions anew and shows them, see [reloadInBackground]. */
     fun reload() {
+        reloadInBackground()
+    }
+
+    /**
+     * Reads the subscriptions anew and shows them. Gives the reading, done once they are shown or a later reading
+     * replaced it. PattNG: off the main thread, once what the list asked to store before is stored, with whether a delete
+     * is confirmed first; a reload a later one replaces stops. A change asked for while it runs is shown, and stored
+     * after this reading: the list is read again once it is, rather than this reading shown.
+     */
+    internal fun reloadInBackground(): Job {
         reloadJob?.cancel()
-        val asked = changes
-        reloadJob = viewModelScope.launch {
-            val (loaded, confirm) = storage.withLock { source.loadSubscriptions() to source.confirmsRemove() }
-            if (changes != asked) {
-                reload()
-                return@launch
+        var asked = changes
+        return viewModelScope.launch {
+            var read = storage.withLock { source.loadSubscriptions() to source.confirmsRemove() }
+            // The writes of the changes asked for meanwhile wait for the storage, and have it before the next reading.
+            while (changes != asked) {
+                asked = changes
+                read = storage.withLock { source.loadSubscriptions() to source.confirmsRemove() }
             }
+            val (loaded, confirm) = read
             _confirmRemove.value = confirm
             subscriptions.clear()
             subscriptions.addAll(loaded)
             _subsFlow.value = subscriptions.toList()
-        }
+        }.also { reloadJob = it }
+    }
+
+    /** As [removeInBackground]; whether the list showed the subscription. */
+    fun remove(subId: String): Boolean {
+        if (subscriptions.none { it.guid == subId && ProfileActionPolicy.allows(it.subscription) }) return false
+        removeInBackground(subId)
+        return true
     }
 
     /**
      * Deletes the subscription [subId] names, with its profiles: shown gone at once, and stored so, by its key, even when
-     * the screen closes right after. PattNG: a delete the storage refused is told, see [refused].
+     * the screen closes right after; the write, done once it is stored. PattNG: a delete the storage refused is told,
+     * see [refused], and the write is done once the subscriptions are read anew.
      */
-    fun remove(subId: String): Boolean {
-        if (!subscriptions.removeAll { it.guid == subId && ProfileActionPolicy.allows(it.subscription) }) return false
+    internal fun removeInBackground(subId: String): Job {
+        if (!subscriptions.removeAll { it.guid == subId && ProfileActionPolicy.allows(it.subscription) }) return Job().apply { complete() }
         changes++
         _subsFlow.value = subscriptions.toList()
-        store(changesGroups = true) { source.deleteSubscription(subId) }
-        return true
+        return store(changesGroups = true) { source.deleteSubscription(subId) }
     }
 
     /**
@@ -150,7 +176,7 @@ class SubscriptionsViewModel(
      * so that a subscription another writer listed meanwhile, as an import, is not written out of the list. PattNG: a
      * move the storage refused is told, see [refused].
      */
-    fun move(fromId: String, toId: String) {
+    internal fun moveById(fromId: String, toId: String) {
         if (!subscriptions.moveItem(subscriptions.indexOfFirst { it.guid == fromId }, subscriptions.indexOfFirst { it.guid == toId })) return
         changes++
         _subsFlow.value = subscriptions.toList()
@@ -180,11 +206,12 @@ class SubscriptionsViewModel(
      * PattNG: runs [write] in its turn, to its end even when the screen is gone by then, which a change shown is owed. A
      * write the storage refused is told, and the subscriptions are read anew, for the list to show them as stored. A
      * write that [changesGroups], stored while the screen is out of sight, is told to the main screen once the last
-     * write is done, see [onScreenHidden].
+     * write is done, see [onScreenHidden]. Gives the write, done once it is stored, or refused and the subscriptions read
+     * anew.
      */
-    private fun store(changesGroups: Boolean, write: suspend () -> Boolean) {
+    private fun store(changesGroups: Boolean, write: suspend () -> Boolean): Job {
         pendingWrites++
-        viewModelScope.launch {
+        return viewModelScope.launch {
             val taken = withContext(NonCancellable) {
                 storage.withLock { write() }.also { taken ->
                     pendingWrites--
@@ -197,19 +224,20 @@ class SubscriptionsViewModel(
             }
             if (!taken) {
                 _refused.value = refusals.incrementAndGet()
-                reload()
+                reloadInBackground().join()
             }
         }
     }
 
     /**
      * PattNG: the subscriptions as stored once what the list asked to store before is, read off the main thread, for an
-     * update the list starts to read, see [SubscriptionUpdateViewModel.updateSubscriptions].
+     * update the list starts and for the update dialog to read, see [SubscriptionUpdateViewModel.updateSubscriptionsOnly]
+     * and [SubscriptionUpdateViewModel.loadUpdatableSubscriptions].
      */
     suspend fun storedSubscriptions(): List<SubscriptionCache> = storage.withLock { source.loadSubscriptions() }
 
-    fun updateSubscriptions(subId: String? = null) {
-        SubscriptionUpdateViewModel(app).updateSubscriptions(
+    fun updateSubscriptionsOnly(subId: String? = null) {
+        SubscriptionUpdateViewModel(app).updateSubscriptionsOnly(
             subId = subId,
             onLoadingStateChanged = { loading -> setLoading(loading) },
             onUpdated = { reload() },

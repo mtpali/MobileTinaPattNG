@@ -115,6 +115,7 @@ class CoreTestService : Service() {
                 guids = guidsList,
                 onlyTcp = message.onlyTcp,
                 smartProbe = message.smartBatchId != null,
+                smartRetry = message.smartBatchId != null && message.smartRetry,
                 onEvent = { event ->
                     mainHandler.post {
                         if (activeWorkers.containsKey(worker)) {
