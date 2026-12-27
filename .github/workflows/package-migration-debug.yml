@@ -1,9 +1,9 @@
-name: Build P86 for offline release signing
+name: Build P87 for offline release signing
 
 on:
   workflow_dispatch:
   push:
-    branches: [codex/verify-p86]
+    branches: [codex/verify-p87]
     paths: ['.github/workflows/package-migration-debug.yml']
 
 permissions:
@@ -46,12 +46,12 @@ jobs:
             product: MobileTina
             label: فیلترشکن
             package: com.pattng.mobiletina
-            sha: c770931562826541707df73017f95735c69c5db8
+            sha: 14af6397b32397988b354101e19623632d1b35d6
           - edition: alimtp
             product: AliMTP
             label: VPN
             package: com.pattng.alimtp
-            sha: e8ad774dccac91036c088d1388846bab5f6ffb7b
+            sha: 151189d02a14dfaa270155a8b08f395a618b1a56
     env:
       PATTNG_BUILD_ABIS: 'arm64-v8a armeabi-v7a'
     steps:
@@ -195,7 +195,7 @@ jobs:
           for distribution in playstore; do
             files=(app/build/outputs/apk/"$distribution"/release/*.apk)
             test "${#files[@]}" -eq 1
-            output="$output_dir/$PRODUCT-2.4.9-P86-unsigned.apk"
+            output="$output_dir/$PRODUCT-2.4.9-P87-unsigned.apk"
             "$sdk_tools/zipalign" -P 16 -f 4 "${files[0]}" "$output"
             "$sdk_tools/zipalign" -c -P 16 4 "$output"
             if "$sdk_tools/apksigner" verify "$output" >/dev/null 2>&1; then
@@ -207,8 +207,8 @@ jobs:
             "$sdk_tools/aapt2" dump badging "$output" > "$output_dir/$distribution-badging.txt"
             grep -Fx "application-label:'$APPLICATION_LABEL'" "$output_dir/$distribution-badging.txt"
             test "$("$apk_analyzer" manifest min-sdk "$output")" = '29'
-            test "$("$apk_analyzer" manifest version-name "$output")" = '2.4.9-P86'
-            test "$("$apk_analyzer" manifest version-code "$output")" = '4000769'
+            test "$("$apk_analyzer" manifest version-name "$output")" = '2.4.9-P87'
+            test "$("$apk_analyzer" manifest version-code "$output")" = '4000770'
             test "$("$apk_analyzer" manifest debuggable "$output")" = 'false'
             test -s "app/build/outputs/mapping/$distribution"Release/mapping.txt
             python3 ../scripts/verify-packaged-native.py app/libs/libv2ray.aar \
@@ -219,7 +219,7 @@ jobs:
       - name: Transfer the unsigned APK for local signing
         uses: actions/upload-artifact@v7
         with:
-          path: test-apks/hardened-test/${{ matrix.product }}-2.4.9-P86-unsigned.apk
+          path: test-apks/hardened-test/${{ matrix.product }}-2.4.9-P87-unsigned.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
