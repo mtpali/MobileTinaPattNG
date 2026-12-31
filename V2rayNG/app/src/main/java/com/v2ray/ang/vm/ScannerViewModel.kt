@@ -2,7 +2,6 @@ package com.v2ray.ang.vm
 
 import android.app.Application
 import android.content.ContentResolver
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AppConfig
@@ -41,14 +40,7 @@ class ScannerViewModel(application: Application) : BaseViewModel(application) {
         galleryJob?.cancel()
         galleryJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-                require(bounds.outWidth > 0 && bounds.outHeight > 0)
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-                val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                val bitmap = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, options) }
-                val text = try { QRCodeDecoder.syncDecodeQRCode(bitmap) } finally { bitmap?.recycle() }
+                val text = QRCodeDecoder.syncDecodeQRCode(contentResolver, uri)
                 if (text.isNullOrEmpty()) {
                     toast(R.string.toast_decoding_failed)
                     startScan()

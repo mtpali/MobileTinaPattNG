@@ -25,7 +25,6 @@ interface MainDataSource : Closeable {
     fun setSelectServer(guid: String)
 
     fun getConfirmRemove(): Boolean
-    fun getDoubleColumnDisplay(): Boolean
 
     /** The items of the string array [resId], as the app's language has them. */
     fun getStringArray(resId: Int): List<String>
@@ -62,7 +61,6 @@ interface MainDataSource : Closeable {
 
     fun shareNonCustomConfigsToClipboard(guids: List<String>): Int
     fun share2QRCode(guid: String): android.graphics.Bitmap?
-
 
     /**
      * Asks the service for its state. A running service answers through [mainServiceEvent] itself;

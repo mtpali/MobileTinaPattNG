@@ -11,6 +11,21 @@ class IranDomainBypassTest {
     private fun rules(config: JsonObject) = config.getAsJsonObject("routing").getAsJsonArray("rules")
 
     @Test
+    fun neverSelectsTheP86BlockingOutboundOrOtherFilteredExitsForDirectTraffic() {
+        for (field in listOf("firewall", "finalRules")) {
+            val config = json("""{"outbounds":[
+                {"tag":"block","protocol":"freedom","settings":{"firewall":[{"action":"block","delay":0}]}},
+                {"tag":"filtered","protocol":"freedom","settings":{"$field":[{"action":"block"}]}},
+                {"tag":"direct","protocol":"freedom"}
+            ]}""")
+            val original = config["outbounds"].deepCopy()
+            IranDomainBypass.apply(config, false)
+            assertEquals("direct", rules(config)[0].asJsonObject["outboundTag"].asString)
+            assertEquals(original, config["outbounds"])
+        }
+    }
+
+    @Test
     fun exactSuffixRulePrecedesCatchAllWithoutMovingTheDefaultProxy() {
         val config = json("""{"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"opaque":42}}],"routing":{"domainStrategy":"AsIs","rules":[{"network":"tcp,udp","outboundTag":"proxy"}],"balancers":[{"tag":"pool"}]}}""")
         val proxy = config.getAsJsonArray("outbounds")[0].deepCopy()

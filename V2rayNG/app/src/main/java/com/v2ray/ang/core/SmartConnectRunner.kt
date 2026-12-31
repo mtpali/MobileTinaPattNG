@@ -7,10 +7,11 @@ import kotlinx.coroutines.ensureActive
 internal class SmartConnectRunner(private val runtime: Runtime) {
     interface Runtime {
         suspend fun servers(): List<String>
-        suspend fun hasAetherProfile(servers: List<String>): Boolean
-        fun startProbe(batchId: Long, servers: List<String>)
+        fun startProbe(batchId: Long, servers: List<String>, retry: Boolean)
         fun probeStarted(batchId: Long): Boolean
-        suspend fun results(servers: List<String>): Map<String, Long>
+        fun probeEnded(): Boolean
+        // Read only on the main dispatcher, before the next suspension or cancellation.
+        fun results(): Map<String, Long>
         fun cancelProbe()
         suspend fun startSelected(guid: String)
         fun isRunning(): Boolean
@@ -25,10 +26,10 @@ internal class SmartConnectRunner(private val runtime: Runtime) {
         currentCoroutineContext().ensureActive()
         if (servers.isEmpty()) return Result.NO_SERVERS
         val selected = if (servers.size == 1) servers.single() else {
-            val hasAetherProfile = runtime.hasAetherProfile(servers)
-            probe(firstBatchId, servers, FIRST_PING_TIMEOUT_MS, hasAetherProfile) ?: run {
+            probe(firstBatchId, servers, retry = false) ?: run {
                 runtime.pause(RETRY_DELAY_MS)
-                probe(firstBatchId + 1L, servers, RETRY_PING_TIMEOUT_MS, hasAetherProfile)
+                // A few stalled peers can occupy every low-memory worker. Give the tail a turn.
+                probe(firstBatchId + 1L, servers.reversed(), retry = true)
             }
         } ?: return Result.NO_WORKING_SERVER
 
@@ -43,52 +44,55 @@ internal class SmartConnectRunner(private val runtime: Runtime) {
         return if (runtime.isRunning()) Result.CONNECTED else Result.START_TIMEOUT
     }
 
-    private suspend fun probe(
-        batchId: Long, servers: List<String>, timeout: Long, hasAetherProfile: Boolean,
-    ): String? {
+    private suspend fun probe(batchId: Long, servers: List<String>, retry: Boolean): String? {
         currentCoroutineContext().ensureActive()
-        runtime.startProbe(batchId, servers)
-        val deadline = runtime.now() + timeout
+        val candidates = servers.toHashSet()
         try {
-            // Never choose a previous test's persisted result before this batch acknowledges
-            // clearing its results. Both request identity and batch identity are checked by IPC.
+            runtime.startProbe(batchId, servers, retry)
+            val ackDeadline = runtime.now() + ACK_TIMEOUT_MS
             while (!runtime.probeStarted(batchId)) {
                 currentCoroutineContext().ensureActive()
-                if (runtime.now() >= deadline) return null
-                runtime.pause(BATCH_START_POLL_MS)
-            }
-            // Aether measures through a tunnel it starts for the test. Wait for its own full
-            // budget after the batch starts while still settling early when a usable result arrives.
-            val resultDeadline = if (hasAetherProfile) {
-                runtime.now() + AetherDelayTester.TEST_BUDGET_MS + RESULT_POLL_MS
-            } else {
-                deadline
-            }
-            var firstPositiveAt: Long? = null
-            var results = emptyMap<String, Long>()
-            while (runtime.now() < resultDeadline) {
-                currentCoroutineContext().ensureActive()
-                results = runtime.results(servers)
-                if (results.values.any { it > 0L } && firstPositiveAt == null) firstPositiveAt = runtime.now()
-                if (servers.all { (results[it] ?: 0L) != 0L } ||
-                    firstPositiveAt?.let { runtime.now() - it >= FAST_SETTLE_MS } == true
-                ) break
+                if (runtime.probeEnded() || runtime.now() >= ackDeadline) return null
                 runtime.pause(RESULT_POLL_MS)
             }
-            return servers.mapNotNull { guid -> results[guid]?.takeIf { it > 0L }?.let { guid to it } }
-                .minByOrNull { it.second }?.first
+
+            // Android cold start must not consume Xray's 12 s network timeout or Aether's budget.
+            val deadline = runtime.now() + maxOf(XRAY_DELAY_MS, AetherDelayTester.TEST_BUDGET_MS) + DELIVERY_MARGIN_MS
+            var settleUntil = deadline
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                // A pending zero can turn positive without changing the map size. Iterate only
+                // delivered entries and recompute the winner without copying the result map.
+                var best: String? = null
+                var lowest = Long.MAX_VALUE
+                var completed = 0
+                for ((guid, delay) in runtime.results()) {
+                    if (guid !in candidates || delay == 0L) continue
+                    completed++
+                    if (delay > 0L && delay < lowest) {
+                        lowest = delay
+                        best = guid
+                    }
+                }
+                val now = runtime.now()
+                settleUntil = if (best == null) deadline else minOf(settleUntil, now + FAST_SETTLE_MS)
+                // Read once even on the last wake-up. A busy UI thread may resume after the deadline.
+                val remaining = settleUntil - now
+                if (remaining <= 0L || runtime.probeEnded() || completed == candidates.size) return best
+                runtime.pause(minOf(RESULT_POLL_MS, remaining))
+            }
         } finally {
             runtime.cancelProbe()
         }
     }
 
     companion object {
-        const val FIRST_PING_TIMEOUT_MS = 6_000L
-        const val RETRY_PING_TIMEOUT_MS = 5_000L
+        private const val ACK_TIMEOUT_MS = 8_000L
+        private const val XRAY_DELAY_MS = 12_000L
+        private const val DELIVERY_MARGIN_MS = 1_000L
         const val RETRY_DELAY_MS = 300L
         const val START_CONFIRM_TIMEOUT_MS = 15_000L
-        private const val BATCH_START_POLL_MS = 20L
-        private const val RESULT_POLL_MS = 60L
+        private const val RESULT_POLL_MS = 100L
         private const val FAST_SETTLE_MS = 350L
     }
 }

@@ -56,6 +56,7 @@ class RealPingWorkerService(
     private val guids: List<String>,
     private val onlyTcp: Boolean = false,
     private val smartProbe: Boolean = false,
+    private val smartRetry: Boolean = false,
     private val onEvent: (RealPingEvent) -> Unit = {}
 ) {
     private val job = SupervisorJob()
@@ -64,7 +65,12 @@ class RealPingWorkerService(
         context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true,
         Build.VERSION.SDK_INT,
     )
-    private val dispatcher = Executors.newFixedThreadPool(if (smartProbe) concurrency.coerceAtMost(8) else if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
+    private val workers = when {
+        smartProbe -> RealPingPolicy.autoWorkers(concurrency, guids.size)
+        onlyTcp -> concurrency * 2
+        else -> concurrency
+    }
+    private val dispatcher = Executors.newFixedThreadPool(workers.coerceAtLeast(1)).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
     // Names the measurements of this batch in the native core, so that cancel() ends them and no other batch's
@@ -74,34 +80,19 @@ class RealPingWorkerService(
     private val totalCount = AtomicInteger(0)
 
     fun start() {
-        val jobs = guids.map { guid ->
-            totalCount.incrementAndGet()
-            scope.launch {
-                runningCount.incrementAndGet()
-                try {
-                    val result = try {
-                        if (onlyTcp) startTcping(guid) else startRealPing(guid)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        LogUtil.w(AppConfig.TAG, "Delay probe failed: ${e.javaClass.simpleName}")
-                        -1L
-                    } catch (e: LinkageError) {
-                        LogUtil.w(AppConfig.TAG, "Delay native linkage failed: ${e.javaClass.simpleName}")
-                        -1L
-                    }
-                    if (scope.isActive) {
-                        onEvent(RealPingEvent.Result(guid, result))
-                    }
-                } finally {
-                    val count = totalCount.decrementAndGet()
-                    val left = runningCount.decrementAndGet()
-                    if (scope.isActive) {
-                        onEvent(RealPingEvent.Progress("$left / $count"))
+        totalCount.set(guids.size)
+        val jobs = if (smartProbe) {
+            // A large subscription must not queue a coroutine per profile on a low-memory device.
+            val next = AtomicInteger()
+            List(workers) {
+                scope.launch {
+                    while (isActive) {
+                        val guid = guids.getOrNull(next.getAndIncrement()) ?: break
+                        measure(guid)
                     }
                 }
             }
-        }
+        } else guids.map { guid -> scope.launch { measure(guid) } }
 
         scope.launch {
             try {
@@ -113,6 +104,32 @@ class RealPingWorkerService(
                 // If cancelled, don't send finish event to avoid confusion
             }
         }.invokeOnCompletion { close() }
+    }
+
+    private suspend fun measure(guid: String) {
+        runningCount.incrementAndGet()
+        try {
+            val result = try {
+                if (onlyTcp) startTcping(guid) else startRealPing(guid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogUtil.w(AppConfig.TAG, "Delay probe failed: ${e.javaClass.simpleName}")
+                -1L
+            } catch (e: LinkageError) {
+                LogUtil.w(AppConfig.TAG, "Delay native linkage failed: ${e.javaClass.simpleName}")
+                -1L
+            }
+            if (scope.isActive) {
+                onEvent(RealPingEvent.Result(guid, result))
+            }
+        } finally {
+            val count = totalCount.decrementAndGet()
+            val left = runningCount.decrementAndGet()
+            if (!smartProbe && scope.isActive) {
+                onEvent(RealPingEvent.Progress("$left / $count"))
+            }
+        }
     }
 
     fun cancel() {
@@ -137,7 +154,7 @@ class RealPingWorkerService(
         // An Aether profile is measured through its core alone, unless its subscription chains it with
         // other hops: then it is measured as the chain it runs in, as every chained profile is.
         if (config.configType == EConfigType.AETHER && !CoreConfigContextBuilder.isChained(ProfileEntry(guid, config))) {
-            return AetherDelayTester.measure(context, guid, config, SettingsManager.getDelayTestUrl())
+            return AetherDelayTester.measure(context, guid, config, SettingsManager.getDelayTestUrl(smartRetry))
         }
 
         val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
@@ -152,13 +169,13 @@ class RealPingWorkerService(
             // Its own server is not probed: it is only reachable through that core.
             return AetherDelayTester.measureVia(context, guid, aether, configResult.content) { _, _ ->
                 RealPingExecutionLimiter.run(config.configType) {
-                    CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl(), batch)
+                    CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl(smartRetry), batch)
                 }
             }
         }
         return RealPingExecutionLimiter.run(config.configType) {
             RealPingPolicy.measureWithFallback(
-                SettingsManager.getDelayTestUrl(), SettingsManager.getDelayTestUrl(true),
+                SettingsManager.getDelayTestUrl(smartRetry), SettingsManager.getDelayTestUrl(!smartRetry),
                 checkActive = { if (!scope.isActive) throw CancellationException() },
             ) { url -> CoreNativeManager.measureOutboundDelay(configResult.content, url, batch) }
         }
