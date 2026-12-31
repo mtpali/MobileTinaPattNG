@@ -30,12 +30,12 @@ data class MainUiState(
     val isRunning: Boolean = false,
     val isTesting: Boolean = false,
     val smartConnecting: Boolean = false,
+    val autoStop: AutoStop = AutoStop.IDLE,
     val connectionFailed: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,
     val confirmRemove: Boolean = false,
-    val doubleColumnDisplay: Boolean = false,
     val showImportedProfiles: Boolean = false,
     val importedSubscriptionExpired: Boolean = false,
     val shareQRCodeBitmap: Bitmap? = null,
@@ -57,6 +57,7 @@ sealed interface MainAction {
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
     data object SmartConnect : MainAction
+    data object AutoButton : MainAction
     data object TestCurrentServer : MainAction
     data object TestAllServers : MainAction
     data object TestRealAllServers : MainAction
@@ -66,7 +67,6 @@ sealed interface MainAction {
     data object RemoveInvalidServers : MainAction
     data object SortByTestResults : MainAction
     data object UpdateSubscriptions : MainAction
-    data class UpdateGroupSubscription(val groupId: String) : MainAction
     data object ExportAll : MainAction
 
     data object ImportQRcode : MainAction
@@ -120,6 +120,7 @@ sealed class MainServiceEvent {
     data class MeasureConfigNotify(val progress: String, val requestId: String) : MainServiceEvent()
     data class MeasureConfigFinish(val requestId: String) : MainServiceEvent()
     data class MeasureConfigCancelled(val requestId: String) : MainServiceEvent()
+    data object SubUpdateFinish : MainServiceEvent()
 
     /** Servers, subscriptions or test results changed away from this screen. */
     data object ServersChanged : MainServiceEvent()

@@ -8,6 +8,7 @@ data class TestServiceMessage(
     val serverGuids: List<String> = emptyList(),
     val onlyTcp: Boolean = false,
     val smartBatchId: Long? = null,
+    val smartRetry: Boolean = false,
 ) : Serializable {
     companion object { const val SMART_BATCH_STARTED_PREFIX = "smart-batch-started:" }
 }

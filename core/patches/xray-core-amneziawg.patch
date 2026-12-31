@@ -11,9 +11,9 @@
 +	"fmt"
 +
 +	awgdevice "github.com/amnezia-vpn/amneziawg-go/v3/device"
+ 	"net/netip"
  	"strconv"
  	"strings"
- 
 @@ -18,7 +21,7 @@
  	PublicKey    string   `json:"publicKey"`
  	PreSharedKey string   `json:"preSharedKey"`
@@ -190,17 +190,11 @@
  }
  
  func (c *WireGuardConfig) Build() (proto.Message, error) {
-@@ -123,6 +275,10 @@
- 		return nil, errors.New(`"reserved" should be empty or 3 bytes`)
- 	}
- 	config.Reserved = c.Reserved
+@@ -126,0 +279,4 @@
 +	config.AmneziaConfig, err = c.Amnezia.BuildIPC()
 +	if err != nil {
 +		return nil, err
 +	}
- 
- 	config.IsClient = c.IsClient
- 	config.NoKernelTun = c.NoKernelTun
 --- /dev/null
 +++ b/infra/conf/wireguard_amnezia_test.go
 @@ -0,0 +1,65 @@
@@ -300,24 +294,11 @@
  type bind struct {
 --- a/proxy/wireguard/client.go
 +++ b/proxy/wireguard/client.go
-@@ -10,7 +10,7 @@
- 	"sync/atomic"
- 	"time"
- 
--	"golang.zx2c4.com/wireguard/tun"
-+	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- 
- 	"github.com/xtls/xray-core/common"
- 	"github.com/xtls/xray-core/common/buf"
-@@ -28,7 +28,7 @@
- 	"github.com/xtls/xray-core/features/stats"
- 	"github.com/xtls/xray-core/transport"
- 	"github.com/xtls/xray-core/transport/internet"
+@@ -28,2 +28,2 @@
 -	"golang.zx2c4.com/wireguard/device"
+-	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/device"
- )
- 
- type Handler struct {
++	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
 @@ -179,6 +179,12 @@
  	bind.reserved = conf.Reserved
  	var cfg strings.Builder
@@ -392,15 +373,9 @@
 \ No newline at end of file
 --- a/proxy/wireguard/netstack.go
 +++ b/proxy/wireguard/netstack.go
-@@ -23,7 +23,7 @@
- 	"github.com/xtls/xray-core/common/buf"
- 	xnet "github.com/xtls/xray-core/common/net"
- 	xtun "github.com/xtls/xray-core/proxy/tun"
+@@ -23,1 +23,1 @@
 -	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- 
- 	"golang.org/x/net/dns/dnsmessage"
- )
 --- a/proxy/wireguard/server.go
 +++ b/proxy/wireguard/server.go
 @@ -26,8 +26,8 @@
@@ -416,67 +391,31 @@
  type Server struct {
 --- a/proxy/wireguard/tun_default.go
 +++ b/proxy/wireguard/tun_default.go
-@@ -6,7 +6,7 @@
- 	"errors"
- 	"net/netip"
- 
+@@ -6,1 +6,1 @@
 -	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- )
- 
- func createKernelTun([]netip.Addr, []netip.Addr, int) (tdev tun.Device, tnet *Net, err error) {
 --- a/proxy/wireguard/tun_linux.go
 +++ b/proxy/wireguard/tun_linux.go
-@@ -17,7 +17,7 @@
- 	"github.com/vishvananda/netlink"
- 	"github.com/xtls/xray-core/common/errors"
- 	xnet "github.com/xtls/xray-core/common/net"
+@@ -17,1 +17,1 @@
 -	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- )
- 
- var tableIndex atomic.Uint32
 --- a/proxy/masque/client.go
 +++ b/proxy/masque/client.go
-@@ -9,7 +9,7 @@
- 	"sync"
- 	"time"
- 
+@@ -9,1 +9,1 @@
 -	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- 
- 	"github.com/xtls/xray-core/common"
- 	"github.com/xtls/xray-core/common/buf"
 --- a/proxy/masque/server.go
 +++ b/proxy/masque/server.go
-@@ -10,7 +10,7 @@
- 	"slices"
- 	"sync"
- 
+@@ -10,1 +10,1 @@
 -	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- 
- 	"github.com/xtls/xray-core/common"
- 	"github.com/xtls/xray-core/common/buf"
 --- a/proxy/masque/server_test.go
 +++ b/proxy/masque/server_test.go
-@@ -18,7 +18,7 @@
- 	"github.com/xtls/xray-core/common/protocol"
- 	"github.com/xtls/xray-core/features/routing"
- 	"github.com/xtls/xray-core/transport"
+@@ -18,1 +18,1 @@
 -	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- )
- 
- type fakeTunnelConn struct {
 --- a/proxy/wireguard/netstack_test.go
 +++ b/proxy/wireguard/netstack_test.go
-@@ -15,7 +15,7 @@
- 
- 	"github.com/xtls/xray-core/common/net"
- 	"golang.org/x/net/dns/dnsmessage"
+@@ -15,1 +15,1 @@
 -	"golang.zx2c4.com/wireguard/tun"
 +	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
- )
- 
- type closeHandler struct{}

@@ -371,7 +371,7 @@ object CoreConfigContextBuilder {
 
         rulesetItems
             .asSequence()
-            .filter { it.enabled }
+            .filter { it.appliesToAllApps }
             .filter { !it.domain.isNullOrEmpty() }
             .forEach { rule ->
                 val normalizedOutboundTag = when (rule.outboundTag) {
@@ -394,7 +394,7 @@ object CoreConfigContextBuilder {
     internal fun calculateRoutingRegionForDns(
         rulesets: List<RulesetItem>? = MmkvManager.decodeRoutingRulesets(),
     ): String? {
-        val rulesetItems = rulesets?.filter { it.enabled } ?: return null
+        val rulesetItems = rulesets?.filter { it.appliesToAllApps } ?: return null
         if (rulesetItems.size < 2) {
             return null
         }
@@ -403,7 +403,8 @@ object CoreConfigContextBuilder {
             it.getOrNull(0) to it.getOrNull(1)
         }
         if (secondLast?.outboundTag != AppConfig.TAG_DIRECT
-            || last?.outboundTag != AppConfig.TAG_DIRECT) {
+            || last?.outboundTag != AppConfig.TAG_DIRECT
+        ) {
             return null
         }
         val secondLastValue = secondLast.ip?.takeIf { it.size == 1 && it[0].startsWith("geoip:") }?.get(0)?.substringAfter("geoip:")

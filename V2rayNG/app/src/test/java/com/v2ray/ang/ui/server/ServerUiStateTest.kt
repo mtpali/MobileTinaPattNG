@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.server
 
+import androidx.compose.runtime.saveable.SaverScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.AetherFingerprint
@@ -556,11 +557,11 @@ class ServerUiStateTest {
     }
 
     @Test
-    fun theMasqueServerNameStartsAtWwwCloudflareComAndIsKeptWhateverTheProtocol() {
+    fun theMasqueServerNameStartsAtChatgptComAndIsKeptWhateverTheProtocol() {
         val profile = ProfileItem.create(EConfigType.AETHER)
         val state = ServerUiState.from(profile)
         // Shown filled in, before anything is set.
-        assertEquals("www.cloudflare.com", state.aetherMasqueSni)
+        assertEquals("chatgpt.com", state.aetherMasqueSni)
 
         state.aetherMasqueSni = "consumer-masque.cloudflareclient.com"
         for (protocol in AetherProtocol.entries) {
@@ -573,7 +574,7 @@ class ServerUiStateTest {
         // A field left empty is the default again.
         state.aetherMasqueSni = " "
         assertNull(state.toProfileItem(profile).aetherMasqueSni)
-        assertEquals("www.cloudflare.com", ServerUiState.from(state.toProfileItem(profile)).aetherMasqueSni)
+        assertEquals("chatgpt.com", ServerUiState.from(state.toProfileItem(profile)).aetherMasqueSni)
         // Only an Aether profile carries one.
         val vless = ServerUiState.from(ProfileItem.create(EConfigType.VLESS))
         assertNull(vless.toProfileItem(ProfileItem.create(EConfigType.VLESS)).aetherMasqueSni)
@@ -643,48 +644,130 @@ class ServerUiStateTest {
     }
 
     @Test
-    fun theHysteria2ObfsShownIsTheOneTheOutboundUses() {
-        // PattNG: packet sizes make a profile gecko (ProfileItem.isGeckoObfs), so the screen shows gecko for them.
-        fun shown(fields: ProfileItem.() -> Unit) =
-            ServerUiState.from(ProfileItem.create(EConfigType.HYSTERIA2).apply(fields)).shownHysteria2Obfs
+    fun theOpenerTheTacticsAndNat64AreStoredOnlyWhenSet() {
+        val profile = ProfileItem.create(EConfigType.AETHER)
+        val state = ServerUiState.from(profile)
+        assertEquals("auto", state.aetherOpener)
+        assertEquals("auto", state.aetherPsiphonTactics)
+        assertEquals("", state.aetherNat64)
+        assertNull(state.toProfileItem(profile).aetherOpener)
+        assertNull(state.toProfileItem(profile).aetherNat64)
 
-        assertEquals("none", shown { })
-        assertEquals("salamander", shown { obfsPassword = "secret" })
-        assertEquals("salamander", shown { obfs = "salamander"; obfsPassword = "secret" })
-        assertEquals("gecko", shown { obfs = "gecko"; obfsPassword = "secret" })
-        assertEquals("gecko", shown { obfs = "salamander"; obfsPassword = "secret"; minPacketSize = "600" })
-        assertEquals("gecko", shown { obfsPassword = "secret"; maxPacketSize = "1300" })
-        assertEquals("none", shown { obfs = "none"; obfsPassword = "secret" })
+        state.aetherOpener = "quic-v2"
+        state.aetherProtocol = AetherProtocol.WG_OVER_MASQUE.type
+        state.aetherNat64 = "NL"
+        state.aetherPsiphon = AetherPsiphon.CHAIN.type
+        state.aetherPsiphonTactics = "off"
+        val stored = state.toProfileItem(profile)
+        assertEquals("quic-v2", stored.aetherOpener)
+        assertEquals("NL", stored.aetherNat64)
+        assertEquals("off", stored.aetherPsiphonTactics)
+        val reloaded = ServerUiState.from(stored)
+        assertEquals("quic-v2", reloaded.aetherOpener)
+        assertEquals("NL", reloaded.aetherNat64)
+        assertEquals("off", reloaded.aetherPsiphonTactics)
+        // Automatic is stored as nothing.
+        reloaded.aetherOpener = "auto"
+        reloaded.aetherPsiphonTactics = "auto"
+        assertNull(reloaded.toProfileItem(stored).aetherOpener)
+        assertNull(reloaded.toProfileItem(stored).aetherPsiphonTactics)
     }
 
     @Test
-    fun anotherHysteria2ObfsDropsWhatWouldKeepTheOldOne() {
-        // PattNG: as a gecko link is imported, with its default packet sizes.
-        val profile = ProfileItem.create(EConfigType.HYSTERIA2).apply {
-            obfs = "gecko"
-            obfsPassword = "secret"
-            minPacketSize = "512"
-            maxPacketSize = "1200"
-        }
+    fun theHandshakeRegionShowsWhereTheCoreTakesItAndKeepsPsiphonsSettingsButTheExitCountry() {
+        val profile = ProfileItem.create(EConfigType.AETHER).apply { aetherProtocol = AetherProtocol.MASQUE.type }
         val state = ServerUiState.from(profile)
+        assertEquals("", state.aetherHandshakeVia)
+        assertTrue(state.aetherTakesHandshakeVia)
+        assertFalse(state.aetherUsesPsiphon)
 
-        state.chooseHysteria2Obfs("salamander")
-        assertEquals("salamander", state.shownHysteria2Obfs)
-        val salamander = state.toProfileItem(profile)
-        assertEquals("salamander", salamander.obfs)
-        assertEquals("secret", salamander.obfsPassword)
-        assertFalse(salamander.isGeckoObfs())
+        state.aetherHandshakeVia = "DE"
+        state.aetherPsiphonMode = "cdn"
+        state.aetherPsiphonTactics = "on"
+        state.aetherPsiphonRegion = "NL"
+        assertTrue(state.aetherUsesPsiphon)
+        val stored = state.toProfileItem(profile)
+        assertEquals("DE", stored.aetherHandshakeVia)
+        assertNull(stored.aetherPsiphon)
+        assertEquals("cdn", stored.aetherPsiphonMode)
+        assertEquals("on", stored.aetherPsiphonTactics)
+        // The exit country is Psiphon's own alone.
+        assertNull(stored.aetherPsiphonRegion)
+        assertEquals("DE", ServerUiState.from(stored).aetherHandshakeVia)
 
-        state.chooseHysteria2Obfs("gecko")
-        assertEquals("gecko", state.shownHysteria2Obfs)
-        assertTrue(state.toProfileItem(profile).isGeckoObfs())
+        // Over IPv6, alone or beside IPv4, the core takes one as over IPv4, and Psiphon's settings stay.
+        for (ip in listOf(AetherIpVersion.V6, AetherIpVersion.DUAL)) {
+            val over = ServerUiState.from(stored).apply { aetherIpVersion = ip.type }
+            assertTrue(over.aetherTakesHandshakeVia, ip.type)
+            assertEquals("cdn", over.toProfileItem(stored).aetherPsiphonMode, ip.type)
+        }
+        // Over HTTP/2, with WireGuard, or with Tor or Psiphon alone or around the tunnel, the core takes none.
+        val shapes = listOf<ServerUiState.() -> Unit>(
+            { aetherTransport = AetherTransport.HTTP2.type },
+            { aetherProtocol = AetherProtocol.WIREGUARD.type },
+            { aetherTor = AetherTor.ONLY.type },
+            { aetherPsiphon = AetherPsiphon.REVERSE.type },
+        )
+        for (shape in shapes) {
+            assertFalse(ServerUiState.from(stored).apply(shape).aetherTakesHandshakeVia)
+        }
+        // Without Psiphon of its own or a handshake made through it, Psiphon's settings are not kept.
+        val idle = ServerUiState.from(stored).apply { aetherTransport = AetherTransport.HTTP2.type }
+        assertFalse(idle.aetherUsesPsiphon)
+        assertNull(idle.toProfileItem(stored).aetherPsiphonMode)
+        assertNull(idle.toProfileItem(stored).aetherPsiphonTactics)
+        // A region that is no region brings no Psiphon either.
+        val blank = ServerUiState.from(profile).apply { aetherHandshakeVia = " " }
+        assertFalse(blank.aetherUsesPsiphon)
+    }
 
-        state.chooseHysteria2Obfs("none")
-        assertEquals("none", state.shownHysteria2Obfs)
-        val none = state.toProfileItem(profile)
-        assertNull(none.obfs)
-        assertEquals("", none.obfsPassword)
-        assertNull(none.minPacketSize)
-        assertNull(none.maxPacketSize)
+    @Test
+    fun aRotationKeepsPsiphonAndTorOptionsSwitchedOffAndAnUnfinishedTcpUserTimeout() {
+        // PattNG: as the draft keeps upstream's fields hidden for the moment, see ServerUiState.Saver.
+        val profile = ProfileItem.create(EConfigType.AETHER)
+        val state = ServerUiState.from(profile).apply {
+            aetherPsiphon = AetherPsiphon.CHAIN.type
+            aetherPsiphonMode = "cdn"
+            aetherPsiphonTactics = "on"
+            aetherPsiphonCdnIps = "104.16.0.0/13"
+            aetherPsiphonCdnSni = "x.com"
+            aetherPsiphonCdnSets = AetherPsiphonCdnSet.entries.first().type
+            aetherPsiphonRegion = "DE"
+            aetherPsiphonBundledList = false
+            aetherTor = AetherTor.CHAIN.type
+            aetherTorBridges = "own"
+            aetherTorBridgeLines = "obfs4 192.0.2.1:443 cert=x"
+            aetherTorRelays = "only"
+            tcpUserTimeout = "12a"
+            // Switched off for the moment: a save stores none of their options.
+            aetherPsiphon = AetherPsiphon.OFF.type
+            aetherTor = AetherTor.OFF.type
+        }
+        assertFalse(state.aetherUsesPsiphon)
+
+        val saved = with(ServerUiState.Saver) { SaverScope { true }.save(state) }
+        val restored = requireNotNull(ServerUiState.Saver.restore(requireNotNull(saved)))
+
+        assertEquals("cdn", restored.aetherPsiphonMode)
+        assertEquals("on", restored.aetherPsiphonTactics)
+        assertEquals("104.16.0.0/13", restored.aetherPsiphonCdnIps)
+        assertEquals("x.com", restored.aetherPsiphonCdnSni)
+        assertEquals(AetherPsiphonCdnSet.entries.first().type, restored.aetherPsiphonCdnSets)
+        assertEquals("DE", restored.aetherPsiphonRegion)
+        assertFalse(restored.aetherPsiphonBundledList)
+        assertEquals("own", restored.aetherTorBridges)
+        assertEquals("obfs4 192.0.2.1:443 cert=x", restored.aetherTorBridgeLines)
+        assertEquals("only", restored.aetherTorRelays)
+        assertEquals("12a", restored.tcpUserTimeout)
+        assertEquals(AetherPsiphon.OFF.type, restored.aetherPsiphon)
+        assertEquals(AetherTor.OFF.type, restored.aetherTor)
+        // What a save writes is unchanged.
+        val stored = restored.toProfileItem(profile)
+        assertNull(stored.aetherPsiphonMode)
+        assertNull(stored.aetherPsiphonRegion)
+        assertNull(stored.aetherPsiphonBundledList)
+        assertNull(stored.aetherTorBridges)
+        assertNull(stored.aetherTorBridgeLines)
+        assertNull(stored.tcpUserTimeout)
     }
 }

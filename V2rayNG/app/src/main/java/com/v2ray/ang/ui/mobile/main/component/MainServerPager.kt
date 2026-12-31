@@ -5,13 +5,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,15 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,8 +36,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,7 +54,6 @@ import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.extension.nullIfBlank
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.ui.mobile.compose.ItemDivider
-import com.v2ray.ang.ui.mobile.compose.ReorderableGridItem
 import com.v2ray.ang.ui.mobile.compose.ReorderableListItem
 import com.v2ray.ang.ui.mobile.compose.colorConfigType
 import com.v2ray.ang.ui.mobile.compose.colorPing
@@ -74,7 +62,6 @@ import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.vm.MainViewModel
 import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.abs
 
@@ -175,7 +162,6 @@ fun GroupPagerPage(
     mainViewModel: MainViewModel,
     selectedGuid: String?,
     locateTarget: LocateTarget?,
-    doubleColumnDisplay: Boolean,
     searchQuery: String,
     onSelectServer: (String) -> Unit,
     onEditServer: (String, ProfileItem) -> Unit,
@@ -211,7 +197,6 @@ fun GroupPagerPage(
         selectedGuid = selectedGuid,
         locateTarget = groupLocateTarget,
         canReorder = canReorder,
-        doubleColumnDisplay = doubleColumnDisplay,
         actions = actions,
         onLocateHandled = { groupLocateTarget?.let { mainViewModel.onAction(MainAction.LocateHandled(it)) } },
         onMoveServer = { from, to ->
@@ -235,7 +220,6 @@ private fun ServerListPage(
     selectedGuid: String?,
     locateTarget: LocateTarget?,
     canReorder: Boolean,
-    doubleColumnDisplay: Boolean,
     actions: ServerRowActions,
     onLocateHandled: () -> Unit,
     onMoveServer: (String, String) -> Unit,
@@ -246,95 +230,49 @@ private fun ServerListPage(
     }
 
     val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
-    if (doubleColumnDisplay) {
-        val reorderableGridState = if (canReorder) {
-            rememberReorderableLazyGridState(gridState) { from, to ->
-                move(from.key, to.key)
-            }
-        } else null
-
-        LocateTargetEffect(locateTarget, rows, gridState, onLocateHandled)
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            state = gridState,
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScrollbar(gridState),
-            contentPadding = contentPadding
-        ) {
-            itemsIndexed(items = rows, key = { _, item -> item.guid }) { _, row ->
-                val content: @Composable () -> Unit = {
-                    ServerItemColumn(
-                        row = row,
-                        isSelected = row.guid == selectedGuid,
-                        doubleColumnDisplay = true,
-                        actions = actions
-                    )
-                }
-                if (canReorder && reorderableGridState != null) {
-                    ReorderableItem(
-                        reorderableGridState,
-                        key = row.guid
-                    ) { isDragging ->
-                        ReorderableGridItem(
-                            scope = this,
-                            isDragging = isDragging
-                        ) { content() }
-                    }
-                } else {
-                    content()
-                }
-            }
+    val reorderableState = if (canReorder) {
+        rememberReorderableLazyListState(listState) { from, to ->
+            move(from.key, to.key)
         }
-    } else {
-        val reorderableState = if (canReorder) {
-            rememberReorderableLazyListState(listState) { from, to ->
-                move(from.key, to.key)
-            }
-        } else null
-
-        LocateTargetEffect(locateTarget, rows, listState, onLocateHandled)
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScrollbar(listState),
-            contentPadding = contentPadding
-        ) {
-            itemsIndexed(items = rows, key = { _, item -> item.guid }) { _, row ->
-                if (canReorder && reorderableState != null) {
-                    ReorderableItem(
-                        reorderableState,
-                        key = row.guid
-                    ) { isDragging ->
-                        val itemScope = this
-                        // ReorderableItem is a Box, so a bare divider would be drawn over the top of the
-                        // row (including the first one); the Column puts it below the row instead.
-                        Column {
-                            ReorderableListItem(
-                                scope = itemScope,
-                                isDragging = isDragging
-                            ) {
-                                ServerItemRow(
-                                    row = row,
-                                    isSelected = row.guid == selectedGuid,
-                                    actions = actions
-                                )
-                            }
-                            ItemDivider()
+    } else null
+    LocateTargetEffect(locateTarget, rows, listState, onLocateHandled)
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScrollbar(listState),
+        contentPadding = contentPadding
+    ) {
+        itemsIndexed(items = rows, key = { _, item -> item.guid }) { _, row ->
+            if (canReorder && reorderableState != null) {
+                ReorderableItem(
+                    reorderableState,
+                    key = row.guid
+                ) { isDragging ->
+                    val itemScope = this
+                    // ReorderableItem is a Box, so a bare divider would be drawn over the top of the
+                    // row (including the first one); the Column puts it below the row instead.
+                    Column {
+                        ReorderableListItem(
+                            scope = itemScope,
+                            isDragging = isDragging
+                        ) {
+                            ServerItemRow(
+                                row = row,
+                                isSelected = row.guid == selectedGuid,
+                                actions = actions
+                            )
                         }
+                        ItemDivider()
                     }
-                } else {
-                    ServerItemRow(
-                        row = row,
-                        isSelected = row.guid == selectedGuid,
-                        actions = actions
-                    )
-                    ItemDivider()
                 }
+            } else {
+                ServerItemRow(
+                    row = row,
+                    isSelected = row.guid == selectedGuid,
+                    actions = actions
+                )
+                ItemDivider()
             }
         }
     }
@@ -358,23 +296,6 @@ private fun LocateTargetEffect(
 }
 
 @Composable
-private fun LocateTargetEffect(
-    target: LocateTarget?,
-    rows: List<ServerRowUiModel>,
-    state: LazyGridState,
-    onHandled: () -> Unit,
-) {
-    if (target == null) return
-    LaunchedEffect(target, rows) {
-        val index = rows.indexOfFirst { it.guid == target.serverGuid }
-        if (index < 0) return@LaunchedEffect
-        val offset = if (index == 0) 0 else -state.layoutInfo.viewportSize.height / 3
-        state.scrollToItem(index, offset)
-        onHandled()
-    }
-}
-
-@Composable
 private fun ServerItemRow(
     row: ServerRowUiModel,
     isSelected: Boolean,
@@ -383,34 +304,14 @@ private fun ServerItemRow(
     ServerListItem(
         row = row,
         isSelected = isSelected,
-        doubleColumnDisplay = false,
         actions = actions
     )
-}
-
-@Composable
-private fun ServerItemColumn(
-    row: ServerRowUiModel,
-    isSelected: Boolean,
-    doubleColumnDisplay: Boolean,
-    actions: ServerRowActions
-) {
-    Column {
-        ServerListItem(
-            row = row,
-            isSelected = isSelected,
-            doubleColumnDisplay = doubleColumnDisplay,
-            actions = actions
-        )
-        ItemDivider()
-    }
 }
 
 @Composable
 private fun ServerListItem(
     row: ServerRowUiModel,
     isSelected: Boolean,
-    doubleColumnDisplay: Boolean,
     actions: ServerRowActions
 ) {
     val testResult = when {
@@ -423,14 +324,14 @@ private fun ServerListItem(
     val selectedState = if (isSelected) stringResource(R.string.acc_selected_server) else null
     Row(
         modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = if (doubleColumnDisplay) 6.dp else 14.dp, vertical = 5.dp)
+            .padding(horizontal = 14.dp, vertical = 5.dp)
             .heightIn(min = 68.dp)
             .clip(shape)
             .background(if (isSelected) colors.primaryContainer.copy(alpha = 0.28f) else colors.surface)
             .border(1.dp, if (isSelected) colors.secondary else colors.outlineVariant, shape)
             .semantics { if (selectedState != null) stateDescription = selectedState }
             .clickable { actions.select(row.guid) }
-            .padding(start = if (doubleColumnDisplay) 12.dp else 28.dp, end = 4.dp),
+            .padding(start = 28.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

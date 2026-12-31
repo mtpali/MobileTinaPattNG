@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -39,6 +40,7 @@ class RoutingSettingsViewModelTest {
         val done = mutableListOf<String>()
         val updated = mutableListOf<RulesetItem>()
         val moved = mutableListOf<Pair<String, String>>()
+        val removed = mutableListOf<String>()
 
         override suspend fun loadRules(): List<RulesetItem> {
             loads++
@@ -46,18 +48,28 @@ class RoutingSettingsViewModelTest {
             return rules
         }
 
-        override suspend fun updateRule(rule: RulesetItem) {
+        override suspend fun updateRule(rule: RulesetItem): Boolean {
             started += "update ${rule.id}"
             writeGate?.await()
             updated += rule
             done += "update ${rule.id}"
+            return true
         }
 
-        override suspend fun moveRule(fromId: String, toId: String) {
+        override suspend fun moveRule(fromId: String, toId: String): Boolean {
             started += "move $fromId"
             writeGate?.await()
             moved += fromId to toId
             done += "move $fromId"
+            return true
+        }
+
+        override suspend fun removeRule(id: String): Boolean {
+            started += "remove $id"
+            writeGate?.await()
+            removed += id
+            done += "remove $id"
+            return true
         }
     }
 
@@ -75,6 +87,10 @@ class RoutingSettingsViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @AfterEach
     fun tearDown() {
+        // Every list reads and writes the stored rules in one turn, see RoutingSettingsViewModel: a read or a write a
+        // failed test left waiting ends, for the next test's list to have its turn.
+        source.loadGate?.complete(Unit)
+        source.writeGate?.complete(Unit)
         Dispatchers.resetMain()
     }
 
@@ -89,6 +105,24 @@ class RoutingSettingsViewModelTest {
 
         assertEquals(listOf(a, b), viewModel.rulesetsFlow.value)
         assertEquals(1, source.loads)
+    }
+
+    @Test
+    fun aReloadTheTvListAsksForIsShownAsLoadingUntilTheRulesReadAreShown() {
+        val viewModel = viewModel()
+        val read = CompletableDeferred<Unit>()
+        source.loadGate = read
+
+        viewModel.reloadInBackground()
+        // Asked again while it loads, as by an import that runs, it reads nothing more.
+        viewModel.reloadInBackground()
+
+        assertTrue(viewModel.isLoading.value)
+        assertTrue(viewModel.rulesetsFlow.value.isEmpty())
+        assertEquals(1, source.loads)
+        read.complete(Unit)
+        assertEquals(listOf(a, b), viewModel.rulesetsFlow.value)
+        assertFalse(viewModel.isLoading.value)
     }
 
     @Test
@@ -137,6 +171,23 @@ class RoutingSettingsViewModelTest {
 
         // What was read is shown, and nothing stored over it from the list shown before.
         assertEquals(listOf("a", "b", "c"), viewModel.rulesetsFlow.value.map { it.id })
+        assertTrue(source.started.isEmpty())
+    }
+
+    @Test
+    fun nothingIsChangedWhileAnImportRuns() {
+        val viewModel = viewModel()
+        viewModel.reload()
+        // As while an import runs, which stores the rules it brings, and the list then reads them anew.
+        viewModel.setLoading(true)
+
+        viewModel.update(a.copy(enabled = false))
+        viewModel.move("a", "b")
+        viewModel.setRuleEnabled("b", false)
+        viewModel.moveRule("a", 1)
+        viewModel.removeRule("b")
+
+        assertEquals(listOf(a, b), viewModel.rulesetsFlow.value)
         assertTrue(source.started.isEmpty())
     }
 
@@ -202,5 +253,29 @@ class RoutingSettingsViewModelTest {
         assertEquals(listOf(a, b), read.await())
         assertEquals(listOf("update a"), source.done)
         assertEquals(2, source.loads)
+    }
+
+    @Test
+    fun rulesTurnedRemovedOrMovedByPlacesAreShownSoAtOnceAndStoredByTheirIds() {
+        val c = RulesetItem(id = "c", remarks = "c", outboundTag = "block")
+        source.rules = listOf(a, b, c)
+        val viewModel = viewModel()
+        viewModel.reload()
+        val off = b.copy(enabled = false)
+
+        viewModel.setRuleEnabled("b", false)
+        viewModel.moveRule("a", 1)
+        viewModel.removeRule("c")
+
+        assertEquals(listOf(off, a), viewModel.rulesetsFlow.value)
+        assertEquals(listOf(off), source.updated)
+        assertEquals(listOf("a" to "b"), source.moved)
+        assertEquals(listOf("c"), source.removed)
+        // A rule turned to what it is, moved past either end, or one the list does not hold changes nothing.
+        viewModel.setRuleEnabled("a", true)
+        viewModel.moveRule("b", -1)
+        viewModel.moveRule("a", 1)
+        viewModel.removeRule("gone")
+        assertEquals(listOf("update b", "move a", "remove c"), source.done)
     }
 }

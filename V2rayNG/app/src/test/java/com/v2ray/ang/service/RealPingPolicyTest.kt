@@ -34,6 +34,13 @@ class RealPingPolicyTest {
         assertEquals(1, calls)
     }
 
+    @Test fun autoDoesNotAllocateOneWorkerPerProfile() {
+        assertEquals(4, RealPingPolicy.autoWorkers(RealPingPolicy.concurrency(32, true, 33), 10000))
+        assertEquals(8, RealPingPolicy.autoWorkers(32, 10000))
+        assertEquals(2, RealPingPolicy.autoWorkers(8, 2))
+        assertEquals(0, RealPingPolicy.autoWorkers(8, 0))
+    }
+
     @Test fun olderAndLowRamDevicesHaveBoundedConcurrency() {
         assertEquals(4, RealPingPolicy.concurrency(128, false, 26))
         assertEquals(4, RealPingPolicy.concurrency(128, true, 37))
