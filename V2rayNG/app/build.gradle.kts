@@ -32,8 +32,8 @@ android {
         applicationId = "com.pattng.alimtp"
         minSdk = 29
         targetSdk = 37
-        versionCode = 770
-        versionName = providers.gradleProperty("pattngVersion").orNull?.takeIf { it.isNotBlank() } ?: "2.4.9-P87"
+        versionCode = 771
+        versionName = providers.gradleProperty("pattngVersion").orNull?.takeIf { it.isNotBlank() } ?: "2.4.9-P88"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         val fatApkAbis = providers.gradleProperty("FAT_APK_ABIS").orNull?.split(';')
